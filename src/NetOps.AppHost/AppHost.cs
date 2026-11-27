@@ -1,5 +1,10 @@
 var builder = DistributedApplication.CreateBuilder(args);
 
+// Thêm PostgreSQL container (tách database netops độc lập với keycloak)
+var postgres = builder.AddPostgres("postgres")
+                      .WithDataVolume("netops-postgres-data");
+var netopsDb = postgres.AddDatabase("netopsdb", "netops");
+
 // Thêm rabbitMQ container với plugin quản lý
 var rabbitmq = builder.AddRabbitMQ("rabbitmq")
                       .WithManagementPlugin();
@@ -26,6 +31,9 @@ var prometheus = builder.AddContainer("prometheus", "prom/prometheus", "v3.0.0")
                         );
 
 builder.AddProject<Projects.NetOps_Server>("server")
+       // Truyền connection string netopsdb từ PostgreSQL vào NetOps.Server
+       .WithReference(netopsDb)
+       .WaitFor(netopsDb)
        // Thư viện AddRabbitMQ tự động tạo ra connection string cho rabbitMQ
        .WithReference(rabbitmq)
        // keycloak đang là 1 conatainer nên cần phải tham chiếu đến endpoint của nó để server có thể kết nối
