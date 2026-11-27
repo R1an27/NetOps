@@ -5,12 +5,29 @@ SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 ROOT_DIR="$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)"
 ENV_FILE="${ENV_FILE:-$ROOT_DIR/.env}"
 
-if [ -f "$ENV_FILE" ]; then
-  set -a
-  # shellcheck disable=SC1090
-  . "$ENV_FILE"
-  set +a
-fi
+load_env_file() {
+  [ -f "$1" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="$(printf '%s' "$line" | sed '1s/^\xef\xbb\xbf//; s/\r$//')"
+    case "$line" in
+      ''|\#*) continue ;;
+      *=*)
+        key="${line%%=*}"
+        val="${line#*=}"
+        case "$key" in
+          [A-Za-z_][A-Za-z0-9_]*) ;;
+          *) continue ;;
+        esac
+        eval "existing=\${$key:-}"
+        if [ -z "$existing" ]; then
+          export "$key=$val"
+        fi
+        ;;
+    esac
+  done < "$1"
+}
+
+load_env_file "$ENV_FILE"
 
 KC_DB_USER="${KC_DB_USER:-keycloak}"
 KC_DB_NAME="${KC_DB_NAME:-keycloak}"
@@ -25,10 +42,12 @@ if [ -z "${NETOPS_DB_PASSWORD:-}" ]; then
 fi
 
 run_psql() {
+  target_db="$1"
+  shift 1
   if [ -n "$POSTGRES_CONTAINER" ]; then
-    docker exec -i "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 --username "$KC_DB_USER" --dbname "$1" "$@"
+    docker exec -i "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 --username "$KC_DB_USER" --dbname "$target_db" "$@"
   else
-    docker compose -f "$COMPOSE_FILE" exec -T postgres psql -v ON_ERROR_STOP=1 --username "$KC_DB_USER" --dbname "$1" "$@"
+    docker compose -f "$COMPOSE_FILE" exec -T postgres psql -v ON_ERROR_STOP=1 --username "$KC_DB_USER" --dbname "$target_db" "$@"
   fi
 }
 

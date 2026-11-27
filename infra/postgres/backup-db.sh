@@ -5,12 +5,29 @@ SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 ROOT_DIR="$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)"
 ENV_FILE="${ENV_FILE:-$ROOT_DIR/.env}"
 
-if [ -f "$ENV_FILE" ]; then
-  set -a
-  # shellcheck disable=SC1090
-  . "$ENV_FILE"
-  set +a
-fi
+load_env_file() {
+  [ -f "$1" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="$(printf '%s' "$line" | sed '1s/^\xef\xbb\xbf//; s/\r$//')"
+    case "$line" in
+      ''|\#*) continue ;;
+      *=*)
+        key="${line%%=*}"
+        val="${line#*=}"
+        case "$key" in
+          [A-Za-z_][A-Za-z0-9_]*) ;;
+          *) continue ;;
+        esac
+        eval "existing=\${$key:-}"
+        if [ -z "$existing" ]; then
+          export "$key=$val"
+        fi
+        ;;
+    esac
+  done < "$1"
+}
+
+load_env_file "$ENV_FILE"
 
 TARGET="all"
 TIMESTAMP="$(date -u +%Y%m%d-%H%M%SZ)"
@@ -89,9 +106,9 @@ esac
 (
   cd "$OUT_DIR"
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum ./*.dump > SHA256SUMS
+    sha256sum *.dump > SHA256SUMS
   elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 ./*.dump > SHA256SUMS
+    shasum -a 256 *.dump > SHA256SUMS
   else
     echo "ERROR: Neither sha256sum nor shasum is available." >&2
     exit 1

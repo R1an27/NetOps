@@ -5,12 +5,29 @@ SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 ROOT_DIR="$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)"
 ENV_FILE="${ENV_FILE:-$ROOT_DIR/.env}"
 
-if [ -f "$ENV_FILE" ]; then
-  set -a
-  # shellcheck disable=SC1090
-  . "$ENV_FILE"
-  set +a
-fi
+load_env_file() {
+  [ -f "$1" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="$(printf '%s' "$line" | sed '1s/^\xef\xbb\xbf//; s/\r$//')"
+    case "$line" in
+      ''|\#*) continue ;;
+      *=*)
+        key="${line%%=*}"
+        val="${line#*=}"
+        case "$key" in
+          [A-Za-z_][A-Za-z0-9_]*) ;;
+          *) continue ;;
+        esac
+        eval "existing=\${$key:-}"
+        if [ -z "$existing" ]; then
+          export "$key=$val"
+        fi
+        ;;
+    esac
+  done < "$1"
+}
+
+load_env_file "$ENV_FILE"
 
 DUMP_FILE=""
 TARGET_DB="netops"
@@ -156,4 +173,4 @@ run_pg_restore "$TARGET_DB"
 
 echo "Tables restored in '$TARGET_DB':"
 run_psql "$TARGET_DB" -c "\dt"
-run_psql "$TARGET_DB" -c "SELECT table_name, (xpath('/row/cnt/text()', xml_to_table(format('SELECT count(*) AS cnt FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text::int AS row_count FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name;"
+run_psql "$TARGET_DB" -c "SELECT table_name, (xpath('/row/cnt/text()', query_to_xml(format('SELECT count(*) AS cnt FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text::int AS row_count FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name;"
