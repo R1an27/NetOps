@@ -102,6 +102,28 @@ public class AgentConnectionManager
     }
 
     /// <summary>
+    /// Nạp danh sách Agent đã lưu từ PostgreSQL khi Server khởi động mà không ghi đè phiên đang kết nối.
+    /// </summary>
+    public int SeedKnownAgents(IEnumerable<RegisterAgentRequest> agents)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+
+        var added = 0;
+        foreach (var info in agents)
+        {
+            if (string.IsNullOrWhiteSpace(info.AgentId))
+                continue;
+
+            if (_knownAgents.TryAdd(info.AgentId, info))
+            {
+                added++;
+            }
+        }
+
+        return added;
+    }
+
+    /// <summary>
     /// Lấy snapshot các Agent đang kết nối để xuất metrics sang Prometheus.
     /// </summary>
     public IReadOnlyCollection<AgentConnection> GetActiveConnections() => _connections.Values.ToArray();

@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Caching.Memory;
+using NetOps.Server.Data;
 using NetOps.Server.Hubs;
 using NetOps.Shared;
 
@@ -9,23 +10,26 @@ namespace NetOps.Server.Services;
 public class AgentHubService : Hub
 {
     private readonly AgentConnectionManager _connectionManager;
+    private readonly IAgentRegistryStore _agentRegistryStore;
     private readonly IHubContext<NetOpsHub> _desktopHubContext;
     private readonly IMemoryCache _commandRoutes;
     private readonly ILogger<AgentHubService> _logger;
 
     public AgentHubService(
         AgentConnectionManager connectionManager,
+        IAgentRegistryStore agentRegistryStore,
         IHubContext<NetOpsHub> desktopHubContext,
         IMemoryCache commandRoutes,
         ILogger<AgentHubService> logger)
     {
         _connectionManager = connectionManager;
+        _agentRegistryStore = agentRegistryStore;
         _desktopHubContext = desktopHubContext;
         _commandRoutes = commandRoutes;
         _logger = logger;
     }
 
-    public RegisterAgentResponse Register(RegisterAgentRequest? info)
+    public async Task<RegisterAgentResponse> Register(RegisterAgentRequest? info)
     {
         if (info is null
             || string.IsNullOrWhiteSpace(info.AgentId) || info.AgentId.Length > 128
@@ -44,6 +48,7 @@ public class AgentHubService : Hub
             throw new HubException("AgentId phải trùng với Client ID đã cấp cho máy này.");
         }
 
+        await _agentRegistryStore.UpsertAsync(info, DateTime.UtcNow, Context.ConnectionAborted);
         _connectionManager.Register(Context.ConnectionId, info);
         Context.Items["AgentId"] = info.AgentId;
         return new RegisterAgentResponse { Success = true, Message = "Server da nhan dang ky thanh cong!" };

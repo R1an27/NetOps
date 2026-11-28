@@ -6,8 +6,11 @@ services:
       POSTGRES_DB: keycloak
       POSTGRES_USER: keycloak
       POSTGRES_PASSWORD: ${KC_DB_PASSWORD:?Set KC_DB_PASSWORD in .env}
+      NETOPS_DB_USER: ${NETOPS_DB_USER:-netops}
+      NETOPS_DB_PASSWORD: ${NETOPS_DB_PASSWORD:?Set NETOPS_DB_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
       interval: 10s
@@ -80,6 +83,8 @@ services:
       DOTNET_SYSTEM_NET_DISABLEIPV6: "1"
       # Ở đây dùng __ là vì POSIX không cho phép dấu : trong tên biến môi trường 
       ConnectionStrings__rabbitmq: "rabbitmq://${RABBITMQ_USER:?Set RABBITMQ_USER in .env}:${RABBITMQ_PASS:?Set RABBITMQ_PASS in .env}@rabbitmq:5672"
+      ConnectionStrings__netopsdb: "Host=postgres;Port=5432;Database=netops;Username=${NETOPS_DB_USER:-netops};Password=${NETOPS_DB_PASSWORD:?Set NETOPS_DB_PASSWORD in .env}"
+      Database__AutoMigrate: "true"
       Prometheus__BaseUrl: "http://prometheus:9090"
       Keycloak__realm: netops
       # Dò trong .env đấy (học IT007 là bt)
@@ -88,6 +93,8 @@ services:
       Keycloak__resource: netops-backend
       Keycloak__verify-token-audience: "true"
     depends_on:
+      postgres:
+        condition: service_healthy
       rabbitmq:
         condition: service_healthy
       prometheus:
