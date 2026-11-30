@@ -13,17 +13,20 @@ public class NetOpsHub : Hub
     private static readonly Uri CommandQueueUri = new("queue:agent-commands-queue");
 
     private readonly AgentConnectionManager _connections;
+    private readonly IHubContext<AgentHubService> _agentHubContext;
     private readonly ISendEndpointProvider _sendEndpointProvider;
     private readonly IMemoryCache _cache;
     private readonly ILogger<NetOpsHub> _logger;
 
     public NetOpsHub(
         AgentConnectionManager connections,
+        IHubContext<AgentHubService> agentHubContext,
         ISendEndpointProvider sendEndpointProvider,
         IMemoryCache cache,
         ILogger<NetOpsHub> logger)
     {
         _connections = connections;
+        _agentHubContext = agentHubContext;
         _sendEndpointProvider = sendEndpointProvider;
         _cache = cache;
         _logger = logger;
@@ -107,5 +110,41 @@ public class NetOpsHub : Hub
         }
 
         return new SubmitCommandResponse { CommandId = commandId };
+    }
+
+    // [BỔ SUNG - CK03] Nút dừng khẩn cấp lệnh đang treo: gửi trực tiếp tín hiệu ngắt tiến trình xuống Agent
+    [Authorize(Policy = "RunCommands")]
+    public async Task StopCommand(string? agentId, string? commandId)
+    {
+        if (string.IsNullOrWhiteSpace(agentId))
+            throw new HubException("AgentId không được để trống.");
+
+        if (string.IsNullOrWhiteSpace(commandId))
+            throw new HubException("CommandId không được để trống.");
+
+        var trimmedAgentId = agentId.Trim();
+        var trimmedCommandId = commandId.Trim();
+
+        // Đối chiếu tuyến lệnh trong cache để đảm bảo CommandId thuộc đúng Agent này và chưa hoàn tất
+        var cacheKey = $"command:{trimmedCommandId}";
+        if (!_cache.TryGetValue<CommandRoute>(cacheKey, out var route) || route is null)
+            throw new HubException("Lệnh đã kết thúc hoặc không còn tồn tại trên hệ thống.");
+
+        if (!string.Equals(route.AgentId, trimmedAgentId, StringComparison.Ordinal))
+            throw new HubException("CommandId không khớp với Agent được chỉ định.");
+
+        if (!_connections.TryGetConnection(trimmedAgentId, out var connection) || connection is null)
+            throw new HubException("Agent hiện không còn trực tuyến.");
+
+        _logger.LogWarning("Người dùng {User} yêu cầu dừng khẩn cấp lệnh {CommandId} trên Agent {AgentId}.",
+            Context.UserIdentifier, trimmedCommandId, trimmedAgentId);
+
+        await _agentHubContext.Clients
+            .Client(connection.ConnectionId)
+            .SendAsync("CancelCommand", new CancelCommandRequest
+            {
+                CommandId = trimmedCommandId,
+                Reason = "Quản trị viên đã bấm nút Stop dừng khẩn cấp."
+            }, Context.ConnectionAborted);
     }
 }

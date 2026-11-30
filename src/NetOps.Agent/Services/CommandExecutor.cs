@@ -11,9 +11,35 @@ namespace NetOps.Agent.Services
     {
         private readonly ILogger<CommandExecutor> _logger;
 
+        // [BỔ SUNG - CK03] Theo dõi tiến trình lệnh đang chạy để hỗ trợ dừng khẩn cấp (nút Stop)
+        private readonly object _activeCommandLock = new();
+        private string? _activeCommandId;
+        private CancellationTokenSource? _activeCommandCts;
+        private bool _cancelledByStopButton;
+
         public CommandExecutor(ILogger<CommandExecutor> logger)
         {
             _logger = logger;
+        }
+
+        // [BỔ SUNG - CK03] Kích hoạt ngắt lệnh đang chạy khi nhận tín hiệu Stop từ Server/Desktop
+        public bool TryCancelCommand(string? commandId)
+        {
+            lock (_activeCommandLock)
+            {
+                if (_activeCommandCts is null || _activeCommandCts.IsCancellationRequested)
+                    return false;
+
+                if (!string.IsNullOrWhiteSpace(commandId)
+                    && !string.Equals(_activeCommandId, commandId, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                _cancelledByStopButton = true;
+                _activeCommandCts.Cancel();
+                return true;
+            }
         }
 
         public async Task ExecuteCommandAsync(
@@ -22,12 +48,22 @@ namespace NetOps.Agent.Services
             string agentId,
             CancellationToken shutdownToken = default)
         {
-            // 1. Gắn chung cả 2 điều kiện hủy vào 1 token: hết thời gian (Timeout) HOẶC Agent đang tắt (Ctrl+C / systemctl stop).
-            // Nhờ đó khi dừng Agent giữa chừng, tiến trình con cũng bị dọn sạch ngay thay vì chạy ngầm mồ côi.
+            // [BỔ SUNG - CK03] Token hủy riêng cho thao tác bấm nút Stop dừng khẩn cấp từ Desktop
+            using var manualCancelCts = new CancellationTokenSource();
+
+            // 1. Gắn chung cả 3 điều kiện hủy vào 1 token: hết thời gian (Timeout), Agent đang tắt (Ctrl+C / Service Stop), HOẶC bấm nút Stop.
+            // Nhờ đó khi dừng Agent hoặc bấm Stop giữa chừng, tiến trình con cũng bị dọn sạch ngay thay vì chạy ngầm mồ côi.
             var timeoutSeconds = request.TimeoutSeconds > 0 ? request.TimeoutSeconds : 60;
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken);
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken, manualCancelCts.Token);
             cts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
             var token = cts.Token;
+
+            lock (_activeCommandLock)
+            {
+                _activeCommandId = request.CommandId;
+                _activeCommandCts = manualCancelCts;
+                _cancelledByStopButton = false;
+            }
 
             // 2. Chọn Shell dựa trên nền tảng và yêu cầu
             var psi = new ProcessStartInfo
@@ -67,7 +103,7 @@ namespace NetOps.Agent.Services
                 var readOutTask = StreamOutputAsync(process.StandardOutput, request.CommandId, agentId, false, sendOutputAsync, token);
                 var readErrTask = StreamOutputAsync(process.StandardError, request.CommandId, agentId, true, sendOutputAsync, token);
 
-                // Đợi Process chạy xong HOẶC bị Timeout (bị hủy bởi token)
+                // Đợi Process chạy xong HOẶC bị Timeout / bấm Stop (bị hủy bởi token)
                 await process.WaitForExitAsync(token);
                 await Task.WhenAll(readOutTask, readErrTask);
 
@@ -76,7 +112,17 @@ namespace NetOps.Agent.Services
             }
             catch (OperationCanceledException)
             {
-                _logger.LogWarning("Lệnh {CommandId} bị Timeout hoặc hủy. Tiến hành dọn dẹp Process Tree.", request.CommandId);
+                bool stoppedByOperator;
+                lock (_activeCommandLock)
+                {
+                    stoppedByOperator = _cancelledByStopButton;
+                }
+
+                _logger.LogWarning(
+                    stoppedByOperator
+                        ? "Lệnh {CommandId} bị dừng khẩn cấp bởi quản trị viên. Tiến hành dọn dẹp Process Tree."
+                        : "Lệnh {CommandId} bị Timeout hoặc hủy. Tiến hành dọn dẹp Process Tree.",
+                    request.CommandId);
 
                 // CƠ CHẾ KILL TOÀN BỘ PROCESS TREE (Tránh treo ngầm)
                 // true = Kill cả tiến trình cha lẫn các tiến trình con do nó sinh ra
@@ -88,13 +134,30 @@ namespace NetOps.Agent.Services
                 // Nếu bị hủy vì Agent đang tắt thì dừng luôn, không cố gửi mạng lên kết nối đang đóng.
                 if (!shutdownToken.IsCancellationRequested)
                 {
-                    await SendCommandStatusAsync(sendOutputAsync, agentId, request.CommandId, -1, "Timeout/Hủy lệnh (Đã dọn dẹp Process Tree)");
+                    var statusMessage = stoppedByOperator
+                        ? "Đã dừng khẩn cấp bởi quản trị viên (Đã dọn dẹp Process Tree)"
+                        : "Timeout/Hủy lệnh (Đã dọn dẹp Process Tree)";
+                    var exitCode = stoppedByOperator ? -2 : -1;
+
+                    await SendCommandStatusAsync(sendOutputAsync, agentId, request.CommandId, exitCode, statusMessage);
                 }
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Lỗi khi chạy lệnh {CommandId}", request.CommandId);
                 await SendCommandStatusAsync(sendOutputAsync, agentId, request.CommandId, -1, $"Lỗi hệ thống: {ex.Message}");
+            }
+            finally
+            {
+                lock (_activeCommandLock)
+                {
+                    if (string.Equals(_activeCommandId, request.CommandId, StringComparison.Ordinal))
+                    {
+                        _activeCommandId = null;
+                        _activeCommandCts = null;
+                        _cancelledByStopButton = false;
+                    }
+                }
             }
         }
 
