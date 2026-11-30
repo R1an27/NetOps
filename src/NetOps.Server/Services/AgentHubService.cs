@@ -75,6 +75,11 @@ public class AgentHubService : Hub
             : 0;
         heartbeat.MemoryUsedBytes = Math.Max(0, heartbeat.MemoryUsedBytes);
         heartbeat.DiskFreeBytes = Math.Max(0, heartbeat.DiskFreeBytes);
+        // CK02: Xử lý lỗi NaN khi Prometheus thiếu mẫu đo
+        heartbeat.NetworkRxKbps = double.IsFinite(heartbeat.NetworkRxKbps)
+    ? Math.Max(0, heartbeat.NetworkRxKbps) : 0;
+        heartbeat.NetworkTxKbps = double.IsFinite(heartbeat.NetworkTxKbps)
+            ? Math.Max(0, heartbeat.NetworkTxKbps) : 0;
         return heartbeat;
     }
 

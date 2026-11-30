@@ -43,6 +43,18 @@ public sealed class AgentMetricsExporter : IHostedService, IDisposable
             observeValues: () => ObserveMetrics(hb => hb.DiskFreeBytes),
             unit: "By",
             description: "Dung luong o dia he dieu hanh con trong");
+        // CK02: Bổ sung thêm RX, TX
+        _meter.CreateObservableGauge<double>(
+            name: "system_network_rx_kbps",
+            observeValues: () => ObserveMetrics(hb => hb.NetworkRxKbps),
+            unit: "KB/s",
+            description: "Toc do tai xuong mang (KB/s)");
+
+        _meter.CreateObservableGauge<double>(
+            name: "system_network_tx_kbps",
+            observeValues: () => ObserveMetrics(hb => hb.NetworkTxKbps),
+            unit: "KB/s",
+            description: "Toc do tai len mang (KB/s)");
 
         var otlpEndpoint = BuildPrometheusOtlpEndpoint(configuration);
         _meterProvider = Sdk.CreateMeterProviderBuilder()
