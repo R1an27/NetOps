@@ -180,7 +180,7 @@ public static class MetricsExportService
 
         return new DriveInfo(root).AvailableFreeSpace;
     }
-    // [4]CK03 - Đo tốc độ mạng RX/TX (KB/s) đa nền tảng (Windows + Linux)
+    // [4]CK02 - Đo tốc độ mạng RX/TX (KB/s) đa nền tảng (Windows + Linux)
     private static long _prevNetRxBytes;
     private static long _prevNetTxBytes;
     private static bool _hasPrevNet;
