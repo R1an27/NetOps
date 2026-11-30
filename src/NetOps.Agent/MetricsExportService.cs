@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
+using System.Net.NetworkInformation;
 
 namespace NetOps.Agent;
 
@@ -178,5 +179,54 @@ public static class MetricsExportService
             : "/";
 
         return new DriveInfo(root).AvailableFreeSpace;
+    }
+    // [4]CK03 - Đo tốc độ mạng RX/TX (KB/s) đa nền tảng (Windows + Linux)
+    private static long _prevNetRxBytes;
+    private static long _prevNetTxBytes;
+    private static bool _hasPrevNet;
+    private static DateTime _lastNetCheck = DateTime.MinValue;
+    private static (double RxKbps, double TxKbps) _cachedNetKbps = (0.0, 0.0);
+
+    public static (double RxKbps, double TxKbps) GetNetworkThroughputKbps()
+    {
+        var now = DateTime.UtcNow;
+        var elapsedSec = (now - _lastNetCheck).TotalSeconds;
+        if (_hasPrevNet && elapsedSec < 0.5)
+            return _cachedNetKbps;
+
+        long totalRx = 0, totalTx = 0;
+        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (nic.OperationalStatus != OperationalStatus.Up) continue;
+            if (nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
+
+            var ipStats = nic.GetIPStatistics();
+            totalRx += ipStats.BytesReceived;
+            totalTx += ipStats.BytesSent;
+        }
+
+        if (!_hasPrevNet)
+        {
+            _prevNetRxBytes = totalRx;
+            _prevNetTxBytes = totalTx;
+            _hasPrevNet = true;
+            _lastNetCheck = now;
+            return (0.0, 0.0);
+        }
+
+        var rxDelta = totalRx >= _prevNetRxBytes ? totalRx - _prevNetRxBytes : 0;
+        var txDelta = totalTx >= _prevNetTxBytes ? totalTx - _prevNetTxBytes : 0;
+        _prevNetRxBytes = totalRx;
+        _prevNetTxBytes = totalTx;
+        _lastNetCheck = now;
+
+        if (elapsedSec > 0)
+        {
+            var rxKbps = Math.Round(rxDelta / 1024.0 / elapsedSec, 1);
+            var txKbps = Math.Round(txDelta / 1024.0 / elapsedSec, 1);
+            _cachedNetKbps = (rxKbps, txKbps);
+        }
+
+        return _cachedNetKbps;
     }
 }
