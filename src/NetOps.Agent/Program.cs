@@ -142,7 +142,7 @@ public sealed class AgentWorkerService(
 
                     var ramMb = currentRamBytes / (1024 * 1024);
                     var diskGb = Math.Round((double)currentDiskFreeBytes / (1024 * 1024 * 1024), 1);
-                    logger.LogInformation("Heartbeat: CPU {Cpu:F1}% | RAM {Ram} MB | Disk {Disk:F1} GB | Net ↓{Rx:F1} ↑{Tx:F1} KB/s",
+                    logger.LogInformation("Heartbeat: CPU {Cpu:F1}% | RAM {Ram} MB | Disk {Disk:F1} GB | Net RX (DL): {Rx:F1} KB/s, TX (UL): {Tx:F1} KB/s",
                         currentCpu, ramMb, diskGb, netRxKbps, netTxKbps);
                 }
             }

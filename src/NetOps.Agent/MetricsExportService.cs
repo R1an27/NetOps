@@ -200,9 +200,14 @@ public static class MetricsExportService
             if (nic.OperationalStatus != OperationalStatus.Up) continue;
             if (nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
 
-            var ipStats = nic.GetIPStatistics();
-            totalRx += ipStats.BytesReceived;
-            totalTx += ipStats.BytesSent;
+            try
+            {
+                var ipStats = nic.GetIPStatistics();
+                totalRx += ipStats.BytesReceived;
+                totalTx += ipStats.BytesSent;
+            }
+            catch (NetworkInformationException) { }
+            catch (PlatformNotSupportedException) { }
         }
 
         if (!_hasPrevNet)

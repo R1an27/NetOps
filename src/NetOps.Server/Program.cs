@@ -171,6 +171,13 @@ app.MapHub<AgentHubService>("/hubs/agents", options => options.CloseOnAuthentica
 //   RegexOptions.Compiled : biên dịch sẵn regex 1 lần khi Server khởi động để kiểm tra nhanh hơn ở mọi request sau đó.
 var validAgentIdRegex = new Regex(@"^[a-zA-Z0-9._-]{1,128}$", RegexOptions.Compiled);
 
+static string BuildPromQlMetricQuery(string metricName, string agentId) => metricName switch
+{
+    "system_network_rx_kbps" or "system_network_tx_kbps" =>
+        $"{metricName}{{host_id=\"{agentId}\"}} or {metricName}_KB_per_second{{host_id=\"{agentId}\"}}",
+    _ => $"{metricName}{{host_id=\"{agentId}\"}}"
+};
+
 // Endpoint tra cứu nhanh chỉ số mới nhất của 1 máy
 app.MapGet("/api/hosts/{agentId}/metrics/summary", async (
     string agentId,
@@ -186,7 +193,7 @@ app.MapGet("/api/hosts/{agentId}/metrics/summary", async (
     {
         try
         {
-            string query = $"{metricName}{{host_id=\"{agentId}\"}}";
+            string query = BuildPromQlMetricQuery(metricName, agentId);
             var res = await client.GetFromJsonAsync<System.Text.Json.Nodes.JsonNode>(
                 $"/api/v1/query?query={Uri.EscapeDataString(query)}");
             var resultArr = res?["data"]?["result"]?.AsArray();
@@ -282,8 +289,8 @@ app.MapGet("/api/hosts/{agentId}/metrics/history", async (
         var resultList = new List<MetricPointDto>();
         try
         {
-            // Truy vấn trực tiếp nhãn host_id do AgentMetricsExporter đẩy lên
-            string query = $"{metricName}{{host_id=\"{agentId}\"}}";
+            // Truy vấn trực tiếp nhãn host_id do AgentMetricsExporter đẩy lên (kèm fallback *_KB_per_second từ OTLP cũ)
+            string query = BuildPromQlMetricQuery(metricName, agentId);
             // Merge query với dải thời gian quy định ở trên thành URL
             string url = $"/api/v1/query_range?query={Uri.EscapeDataString(query)}&start={startUnix}&end={endUnix}&step={step}";
 

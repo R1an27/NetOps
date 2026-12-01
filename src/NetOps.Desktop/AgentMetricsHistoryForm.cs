@@ -360,28 +360,34 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
                 var history = await _metricsClient.GetHostMetricsHistoryAsync(_agentId, _currentRange, ct);
                 if (ct.IsCancellationRequested || IsDisposed || Disposing) return;
 
-                if (history is not null && (history.CpuHistory.Count > 0 || history.MemoryHistory.Count > 0 || history.DiskHistory.Count > 0))
+                var cpuList = history?.CpuHistory ?? [];
+                var memList = history?.MemoryHistory ?? [];
+                var diskList = history?.DiskHistory ?? [];
+                var rxList = history?.NetworkRxHistory ?? [];
+                var txList = history?.NetworkTxHistory ?? [];
+
+                if (history is not null && (cpuList.Count > 0 || memList.Count > 0 || diskList.Count > 0 || rxList.Count > 0 || txList.Count > 0))
                 {
                     // 2. CPU: Giữ nguyên tỷ lệ phần trăm (0 - 100%), chuyển timestamp sang Giờ địa phương
-                    _cpuPoints = history.CpuHistory
+                    _cpuPoints = cpuList
                         .Select(p => new MetricDataPointItem(p.Timestamp.ToLocalTime(), Math.Round(p.Value, 1)))
                         .ToList();
 
                     // 3. RAM: Đổi từ Byte sang Gigabyte (GB)
-                    _ramPoints = history.MemoryHistory
+                    _ramPoints = memList
                         .Select(p => new MetricDataPointItem(p.Timestamp.ToLocalTime(), Math.Round(p.Value / (1024.0 * 1024 * 1024), 2)))
                         .ToList();
 
                     // 4. Disk: Đổi từ Byte sang Gigabyte (GB)
-                    _diskPoints = history.DiskHistory
+                    _diskPoints = diskList
                         .Select(p => new MetricDataPointItem(p.Timestamp.ToLocalTime(), Math.Round(p.Value / (1024.0 * 1024 * 1024), 2)))
                         .ToList();
 
                     // 5. Network RX/TX (KB/s) & Dự báo [1h]
-                    _netRxPoints = history.NetworkRxHistory
+                    _netRxPoints = rxList
                         .Select(p => new MetricDataPointItem(p.Timestamp.ToLocalTime(), Math.Round(p.Value, 1)))
                         .ToList();
-                    _netTxPoints = history.NetworkTxHistory
+                    _netTxPoints = txList
                         .Select(p => new MetricDataPointItem(p.Timestamp.ToLocalTime(), Math.Round(p.Value, 1)))
                         .ToList();
                     _diskHoursToFull = history.DiskHoursToFull;
@@ -412,11 +418,12 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
             UpdateChartAndKpiDisplay();
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex)
+        catch (Exception)
         {
             if (IsDisposed || Disposing) return;
             _lblStatus.Text = "Query failed";
-            _formsPlot.Plot.Title($"Error: {ex.Message}");
+            _formsPlot.Plot.Clear();
+            _formsPlot.Plot.Title(string.Empty);
             _formsPlot.Refresh();
         }
         finally
@@ -455,16 +462,20 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
 
     private void UpdateChartAndKpiDisplay()
     {
+        _formsPlot.Plot.Clear();
+        _formsPlot.Plot.Title(string.Empty);
+
         if (_currentMetricType == MetricViewType.Network)
         {
             var combined = _netRxPoints.Concat(_netTxPoints).ToList();
             if (combined.Count == 0)
             {
                 _lblPeakValue.Text = "—";
+                _lblPeakValue.ForeColor = System.Drawing.Color.FromArgb(15, 23, 42);
                 _lblAvgValue.Text = "—";
                 _lblMinValue.Text = "—";
                 if (_lblPeakSub is not null) _lblPeakSub.Text = "No network data";
-                _formsPlot.Plot.Clear();
+                _formsPlot.Plot.Axes.AutoScale();
                 _formsPlot.Refresh();
                 return;
             }
@@ -475,7 +486,6 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
             _lblPeakValue.ForeColor = System.Drawing.Color.FromArgb(15, 23, 42);
             if (_lblPeakSub is not null) _lblPeakSub.Text = "RX (Blue) / TX (Orange)";
 
-            _formsPlot.Plot.Clear();
             if (_netRxPoints.Count > 0)
             {
                 var rxScatter = _formsPlot.Plot.Add.Scatter(
@@ -513,9 +523,11 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
         if (points.Count == 0)
         {
             _lblPeakValue.Text = "—";
+            _lblPeakValue.ForeColor = System.Drawing.Color.FromArgb(15, 23, 42);
             _lblAvgValue.Text = "—";
             _lblMinValue.Text = "—";
-            _formsPlot.Plot.Clear();
+            if (_lblPeakSub is not null) _lblPeakSub.Text = "In selected window";
+            _formsPlot.Plot.Axes.AutoScale();
             _formsPlot.Refresh();
             return;
         }
@@ -583,7 +595,6 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
         }
 
         // Render biểu đồ ScottPlot 5
-        _formsPlot.Plot.Clear();
         _formsPlot.Plot.HideLegend();
         double[] xs = points.Select(p => p.Timestamp.ToOADate()).ToArray();
         double[] ys = points.Select(p => p.Value).ToArray();
