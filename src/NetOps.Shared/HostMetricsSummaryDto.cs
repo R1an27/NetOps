@@ -9,9 +9,12 @@ namespace NetOps.Shared
     /// </summary>
     public record HostMetricsSummaryDto(
         string AgentId,
-        double CpuPercent,
-        long MemoryUsedBytes,
-        long DiskFreeBytes,
+        double? CpuPercent,
+        long? MemoryUsedBytes,
+        long? DiskFreeBytes,
+        double? NetworkRxKbps,
+        double? NetworkTxKbps,
+        bool IsStale,
         DateTime Timestamp
     );
 }

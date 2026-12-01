@@ -124,14 +124,26 @@ public sealed class AgentWorkerService(
                 using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
                 while (await timer.WaitForNextTickAsync(stoppingToken))
                 {
+                    var currentCpu = MetricsExportService.GetCpuUsagePercent();
+                    var currentRamBytes = MetricsExportService.GetMemoryUsedBytes();
+                    var currentDiskFreeBytes = MetricsExportService.GetSystemDriveFreeBytes();
+                    var (netRxKbps, netTxKbps) = MetricsExportService.GetNetworkThroughputKbps();
+
                     await connection.InvokeAsync("Heartbeat", new HeartbeatMessage
                     {
                         AgentId = info.AgentId,
                         TimestampUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                        CpuUsagePercent = MetricsExportService.GetCpuUsagePercent(),
-                        MemoryUsedBytes = MetricsExportService.GetMemoryUsedBytes(),
-                        DiskFreeBytes = MetricsExportService.GetSystemDriveFreeBytes()
+                        CpuUsagePercent = currentCpu,
+                        MemoryUsedBytes = currentRamBytes,
+                        DiskFreeBytes = currentDiskFreeBytes,
+                        NetworkRxKbps = netRxKbps,
+                        NetworkTxKbps = netTxKbps
                     }, stoppingToken);
+
+                    var ramMb = currentRamBytes / (1024 * 1024);
+                    var diskGb = Math.Round((double)currentDiskFreeBytes / (1024 * 1024 * 1024), 1);
+                    logger.LogInformation("Heartbeat: CPU {Cpu:F1}% | RAM {Ram} MB | Disk {Disk:F1} GB | Net RX (DL): {Rx:F1} KB/s, TX (UL): {Tx:F1} KB/s",
+                        currentCpu, ramMb, diskGb, netRxKbps, netTxKbps);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

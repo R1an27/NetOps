@@ -171,34 +171,37 @@ app.MapHub<AgentHubService>("/hubs/agents", options => options.CloseOnAuthentica
 //   RegexOptions.Compiled : biên dịch sẵn regex 1 lần khi Server khởi động để kiểm tra nhanh hơn ở mọi request sau đó.
 var validAgentIdRegex = new Regex(@"^[a-zA-Z0-9._-]{1,128}$", RegexOptions.Compiled);
 
+static string BuildPromQlMetricQuery(string metricName, string agentId) => metricName switch
+{
+    "system_network_rx_kbps" or "system_network_tx_kbps" =>
+        $"{metricName}{{host_id=\"{agentId}\"}} or {metricName}_KB_per_second{{host_id=\"{agentId}\"}}",
+    _ => $"{metricName}{{host_id=\"{agentId}\"}}"
+};
+
 // Endpoint tra cứu nhanh chỉ số mới nhất của 1 máy
 app.MapGet("/api/hosts/{agentId}/metrics/summary", async (
     string agentId,
-    IHttpClientFactory clientFactory) =>
+    IHttpClientFactory clientFactory,
+    AgentConnectionManager connectionManager) =>
 {
-    // Từ chối ngay bằng mã 400 Bad Request nếu agentId rỗng hoặc chứa ký tự không hợp lệ trước khi ghép vào PromQL.
     if (string.IsNullOrWhiteSpace(agentId) || !validAgentIdRegex.IsMatch(agentId))
         return Results.BadRequest("AgentId không hợp lệ.");
 
     var client = clientFactory.CreateClient("Prometheus");
 
-    async Task<double> QueryPrometheusMetricAsync(string metricName)
+    async Task<double?> QueryPrometheusMetricAsync(string metricName)
     {
         try
         {
-            // -- Truy vấn trực tiếp nhãn host_id do AgentMetricsExporter đẩy lên --
-            // Tạo câu truy vấn PromQL lọc đúng máy theo nhãn host_id
-            string query = $"{metricName}{{host_id=\"{agentId}\"}}";
-            // Gọi HTTP GET tới API truy vấn tức thời của Prometheus 
+            string query = BuildPromQlMetricQuery(metricName, agentId);
             var res = await client.GetFromJsonAsync<System.Text.Json.Nodes.JsonNode>(
                 $"/api/v1/query?query={Uri.EscapeDataString(query)}");
-            // Khui gói hàng ra và kiểm tra
             var resultArr = res?["data"]?["result"]?.AsArray();
             if (resultArr != null && resultArr.Count > 0)
             {
                 var valStr = resultArr[0]?["value"]?[1]?.ToString();
-                // Ép kiểu
-                if (double.TryParse(valStr, System.Globalization.CultureInfo.InvariantCulture, out double val))
+                if (double.TryParse(valStr, System.Globalization.CultureInfo.InvariantCulture, out double val)
+                    && double.IsFinite(val))
                 {
                     return val;
                 }
@@ -208,21 +211,38 @@ app.MapGet("/api/hosts/{agentId}/metrics/summary", async (
         {
             app.Logger.LogWarning(ex, "Loi khi truy van Prometheus summary cho metric {Metric}: {Message}", metricName, ex.Message);
         }
-        return 0.0;
+        // CK02: Trả về null thay vì 0.0 nếu bị lỗi hoặc không có dữ liệu
+        return null;
     }
-    // Truy vấn đồng thời cả 3 cùng lúc
+
     var cpuTask = QueryPrometheusMetricAsync("system_cpu_utilization_percent");
     var memTask = QueryPrometheusMetricAsync("system_memory_used_bytes");
     var diskTask = QueryPrometheusMetricAsync("system_disk_free_bytes");
+    var rxTask = QueryPrometheusMetricAsync("system_network_rx_kbps");
+    var txTask = QueryPrometheusMetricAsync("system_network_tx_kbps");
 
-    await Task.WhenAll(cpuTask, memTask, diskTask);
+    await Task.WhenAll(cpuTask, memTask, diskTask, rxTask, txTask);
 
-    // Đóng gói kết quả vào DTO và gửi lên Desktop
+    var cpu = await cpuTask;
+    var mem = await memTask;
+    var disk = await diskTask;
+    var rx = await rxTask;
+    var tx = await txTask;
+
+    bool hasFreshHeartbeat = connectionManager.TryGetConnection(agentId, out var conn)
+        && conn is not null
+        && (DateTime.UtcNow - conn.LastHeartbeatUtc) <= TimeSpan.FromSeconds(30);
+    // CK02: Kiểm tra isStale
+    bool isStale = !hasFreshHeartbeat || (cpu is null && mem is null && disk is null);
+
     var summary = new HostMetricsSummaryDto(
         AgentId: agentId,
-        CpuPercent: await cpuTask,
-        MemoryUsedBytes: (long)(await memTask),
-        DiskFreeBytes: (long)(await diskTask),
+        CpuPercent: cpu,
+        MemoryUsedBytes: mem.HasValue ? (long)mem.Value : null,
+        DiskFreeBytes: disk.HasValue ? (long)disk.Value : null,
+        NetworkRxKbps: rx,
+        NetworkTxKbps: tx,
+        IsStale: isStale,
         Timestamp: DateTime.UtcNow
     );
 
@@ -269,8 +289,8 @@ app.MapGet("/api/hosts/{agentId}/metrics/history", async (
         var resultList = new List<MetricPointDto>();
         try
         {
-            // Truy vấn trực tiếp nhãn host_id do AgentMetricsExporter đẩy lên
-            string query = $"{metricName}{{host_id=\"{agentId}\"}}";
+            // Truy vấn trực tiếp nhãn host_id do AgentMetricsExporter đẩy lên (kèm fallback *_KB_per_second từ OTLP cũ)
+            string query = BuildPromQlMetricQuery(metricName, agentId);
             // Merge query với dải thời gian quy định ở trên thành URL
             string url = $"/api/v1/query_range?query={Uri.EscapeDataString(query)}&start={startUnix}&end={endUnix}&step={step}";
 
@@ -310,17 +330,64 @@ app.MapGet("/api/hosts/{agentId}/metrics/history", async (
         return resultList;
     }
 
+    //CK02: Chèn thêm truy vấn dự báo Promestheus
+    async Task<double?> QueryInstantPromQlAsync(string promQl)
+    {
+        try
+        {
+            var res = await client.GetFromJsonAsync<System.Text.Json.Nodes.JsonNode>(
+                $"/api/v1/query?query={Uri.EscapeDataString(promQl)}");
+            var resultArr = res?["data"]?["result"]?.AsArray();
+            if (resultArr != null && resultArr.Count > 0)
+            {
+                var valStr = resultArr[0]?["value"]?[1]?.ToString();
+                if (double.TryParse(valStr, System.Globalization.CultureInfo.InvariantCulture, out double val)
+                    && double.IsFinite(val))
+                {
+                    return val;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Loi truy van PromQL du bao: {Message}", ex.Message);
+        }
+        return null;
+    }
+
     // 3. Thực thi song song 3 truy vấn
+    // CK02: Cập nhật thêm truy vấn gọi song song cả Network RX/TX và 2 câu PromQL dự báo [1h]
     var cpuTask = QueryRangePrometheusAsync("system_cpu_utilization_percent");
     var memTask = QueryRangePrometheusAsync("system_memory_used_bytes");
     var diskTask = QueryRangePrometheusAsync("system_disk_free_bytes");
+    var rxTask = QueryRangePrometheusAsync("system_network_rx_kbps");
+    var txTask = QueryRangePrometheusAsync("system_network_tx_kbps");
 
-    await Task.WhenAll(cpuTask, memTask, diskTask);
+    var diskDerivTask = QueryInstantPromQlAsync($"deriv(system_disk_free_bytes{{host_id=\"{agentId}\"}}[1h])");
+    var memDerivTask = QueryInstantPromQlAsync($"deriv(system_memory_used_bytes{{host_id=\"{agentId}\"}}[1h])");
+
+    await Task.WhenAll(cpuTask, memTask, diskTask, rxTask, txTask, diskDerivTask, memDerivTask);
 
     var cpuHistory = await cpuTask;
     var memHistory = await memTask;
     var diskHistory = await diskTask;
+    var rxHistory = await rxTask;
+    var txHistory = await txTask;
 
+    double? diskHoursToFull = null;
+    var diskSlope = await diskDerivTask; // bytes/giây
+    if (diskSlope is < -1.0 && diskHistory.Count > 0)
+    {
+        double currentFree = diskHistory[^1].Value;
+        diskHoursToFull = Math.Round(currentFree / (-diskSlope.Value * 3600.0), 1);
+    }
+
+    double? memSlopeMbPerHour = null;
+    var memSlope = await memDerivTask; // bytes/giây
+    if (memSlope.HasValue)
+    {
+        memSlopeMbPerHour = Math.Round(memSlope.Value * 3600.0 / (1024.0 * 1024.0), 1);
+    }
     // 4. Tính toán các chỉ số KPI tóm tắt trong dải
     // p => p.Value: chỉ lấy Value ra tính toán, không đụng vào TimeStamp
     double maxCpu = cpuHistory.Count > 0 ? cpuHistory.Max(p => p.Value) : 0.0;
@@ -333,9 +400,13 @@ app.MapGet("/api/hosts/{agentId}/metrics/history", async (
         CpuHistory: cpuHistory,
         MemoryHistory: memHistory,
         DiskHistory: diskHistory,
+        NetworkRxHistory: rxHistory,
+        NetworkTxHistory: txHistory,
         MaxCpuPercent: maxCpu,
         AvgCpuPercent: avgCpu,
         PeakMemoryUsedBytes: peakMem,
+        DiskHoursToFull: diskHoursToFull,
+        MemoryLeakSlopeMbPerHour: memSlopeMbPerHour,
         StartTime: DateTimeOffset.FromUnixTimeSeconds(startUnix).UtcDateTime,
         EndTime: DateTimeOffset.FromUnixTimeSeconds(endUnix).UtcDateTime
     );

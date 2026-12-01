@@ -25,6 +25,10 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
     private List<MetricDataPointItem> _cpuPoints = new();
     private List<MetricDataPointItem> _ramPoints = new();
     private List<MetricDataPointItem> _diskPoints = new();
+    private List<MetricDataPointItem> _netRxPoints = new();
+    private List<MetricDataPointItem> _netTxPoints = new();
+    private double? _diskHoursToFull;
+    private double? _memSlopeMbPerHour;
 
     // Controls
     private AntdUI.Button[] _rangeButtons = null!;
@@ -37,7 +41,7 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
     private AntdUI.Label _lblMinValue = null!;
     private ScottPlot.WinForms.FormsPlot _formsPlot = null!;
 
-    public enum MetricViewType { Cpu, Memory, Disk }
+    public enum MetricViewType { Cpu, Memory, Disk, Network }
     public record MetricDataPointItem(DateTime Timestamp, double Value);
 
     public AgentMetricsHistoryForm(string agentId, string hostname, string ipAddress, MetricsApiClient? metricsClient)
@@ -207,17 +211,17 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
             AutoSize = true,
             Margin = new Padding(0)
         };
-        string[] metricNames = { "CPU (%)", "Memory (GB)", "Disk (GB)" };
-        MetricViewType[] metricTypes = { MetricViewType.Cpu, MetricViewType.Memory, MetricViewType.Disk };
-        _metricTypeButtons = new AntdUI.Button[3];
+        string[] metricNames = { "CPU (%)", "Memory (GB)", "Disk (GB)", "Network (KB/s)" };
+        MetricViewType[] metricTypes = { MetricViewType.Cpu, MetricViewType.Memory, MetricViewType.Disk, MetricViewType.Network };
+        _metricTypeButtons = new AntdUI.Button[4];
 
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 4; i++)
         {
             var type = metricTypes[i];
             var btn = new AntdUI.Button
             {
                 Text = metricNames[i],
-                Width = 96,
+                Width = metricNames[i].Length > 12 ? 114 : 96,
                 Height = 32,
                 Radius = 6,
                 Margin = new Padding(2, 0, 2, 0),
@@ -283,7 +287,7 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
 
     private void UpdateMetricTypeButtonsStyle()
     {
-        MetricViewType[] types = { MetricViewType.Cpu, MetricViewType.Memory, MetricViewType.Disk };
+        MetricViewType[] types = { MetricViewType.Cpu, MetricViewType.Memory, MetricViewType.Disk, MetricViewType.Network };
         for (int i = 0; i < _metricTypeButtons.Length; i++)
             _metricTypeButtons[i].Type = (types[i] == _currentMetricType) ? AntdUI.TTypeMini.Primary : AntdUI.TTypeMini.Default;
     }
@@ -356,22 +360,38 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
                 var history = await _metricsClient.GetHostMetricsHistoryAsync(_agentId, _currentRange, ct);
                 if (ct.IsCancellationRequested || IsDisposed || Disposing) return;
 
-                if (history is not null && (history.CpuHistory.Count > 0 || history.MemoryHistory.Count > 0 || history.DiskHistory.Count > 0))
+                var cpuList = history?.CpuHistory ?? [];
+                var memList = history?.MemoryHistory ?? [];
+                var diskList = history?.DiskHistory ?? [];
+                var rxList = history?.NetworkRxHistory ?? [];
+                var txList = history?.NetworkTxHistory ?? [];
+
+                if (history is not null && (cpuList.Count > 0 || memList.Count > 0 || diskList.Count > 0 || rxList.Count > 0 || txList.Count > 0))
                 {
                     // 2. CPU: Giữ nguyên tỷ lệ phần trăm (0 - 100%), chuyển timestamp sang Giờ địa phương
-                    _cpuPoints = history.CpuHistory
+                    _cpuPoints = cpuList
                         .Select(p => new MetricDataPointItem(p.Timestamp.ToLocalTime(), Math.Round(p.Value, 1)))
                         .ToList();
 
                     // 3. RAM: Đổi từ Byte sang Gigabyte (GB)
-                    _ramPoints = history.MemoryHistory
+                    _ramPoints = memList
                         .Select(p => new MetricDataPointItem(p.Timestamp.ToLocalTime(), Math.Round(p.Value / (1024.0 * 1024 * 1024), 2)))
                         .ToList();
 
                     // 4. Disk: Đổi từ Byte sang Gigabyte (GB)
-                    _diskPoints = history.DiskHistory
+                    _diskPoints = diskList
                         .Select(p => new MetricDataPointItem(p.Timestamp.ToLocalTime(), Math.Round(p.Value / (1024.0 * 1024 * 1024), 2)))
                         .ToList();
+
+                    // 5. Network RX/TX (KB/s) & Dự báo [1h]
+                    _netRxPoints = rxList
+                        .Select(p => new MetricDataPointItem(p.Timestamp.ToLocalTime(), Math.Round(p.Value, 1)))
+                        .ToList();
+                    _netTxPoints = txList
+                        .Select(p => new MetricDataPointItem(p.Timestamp.ToLocalTime(), Math.Round(p.Value, 1)))
+                        .ToList();
+                    _diskHoursToFull = history.DiskHoursToFull;
+                    _memSlopeMbPerHour = history.MemoryLeakSlopeMbPerHour;
 
                     success = true;
                 }
@@ -384,6 +404,10 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
                 _cpuPoints.Clear();
                 _ramPoints.Clear();
                 _diskPoints.Clear();
+                _netRxPoints.Clear();
+                _netTxPoints.Clear();
+                _diskHoursToFull = null;
+                _memSlopeMbPerHour = null;
                 _lblStatus.Text = "No telemetry data recorded in this range";
             }
             else
@@ -394,11 +418,12 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
             UpdateChartAndKpiDisplay();
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex)
+        catch (Exception)
         {
             if (IsDisposed || Disposing) return;
             _lblStatus.Text = "Query failed";
-            _formsPlot.Plot.Title($"Error: {ex.Message}");
+            _formsPlot.Plot.Clear();
+            _formsPlot.Plot.Title(string.Empty);
             _formsPlot.Refresh();
         }
         finally
@@ -437,6 +462,56 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
 
     private void UpdateChartAndKpiDisplay()
     {
+        _formsPlot.Plot.Clear();
+        _formsPlot.Plot.Title(string.Empty);
+
+        if (_currentMetricType == MetricViewType.Network)
+        {
+            var combined = _netRxPoints.Concat(_netTxPoints).ToList();
+            if (combined.Count == 0)
+            {
+                _lblPeakValue.Text = "—";
+                _lblPeakValue.ForeColor = System.Drawing.Color.FromArgb(15, 23, 42);
+                _lblAvgValue.Text = "—";
+                _lblMinValue.Text = "—";
+                if (_lblPeakSub is not null) _lblPeakSub.Text = "No network data";
+                _formsPlot.Plot.Axes.AutoScale();
+                _formsPlot.Refresh();
+                return;
+            }
+
+            _lblPeakValue.Text = $"{combined.Max(p => p.Value):F1} KB/s";
+            _lblAvgValue.Text = $"{combined.Average(p => p.Value):F1} KB/s";
+            _lblMinValue.Text = $"{combined.Min(p => p.Value):F1} KB/s";
+            _lblPeakValue.ForeColor = System.Drawing.Color.FromArgb(15, 23, 42);
+            if (_lblPeakSub is not null) _lblPeakSub.Text = "RX (Blue) / TX (Orange)";
+
+            if (_netRxPoints.Count > 0)
+            {
+                var rxScatter = _formsPlot.Plot.Add.Scatter(
+                    _netRxPoints.Select(p => p.Timestamp.ToOADate()).ToArray(),
+                    _netRxPoints.Select(p => p.Value).ToArray());
+                rxScatter.LineWidth = 2.5f;
+                rxScatter.Color = ScottPlot.Color.FromHex("#2563EB");
+                rxScatter.LegendText = "RX (KB/s)";
+            }
+            if (_netTxPoints.Count > 0)
+            {
+                var txScatter = _formsPlot.Plot.Add.Scatter(
+                    _netTxPoints.Select(p => p.Timestamp.ToOADate()).ToArray(),
+                    _netTxPoints.Select(p => p.Value).ToArray());
+                txScatter.LineWidth = 2.5f;
+                txScatter.Color = ScottPlot.Color.FromHex("#F97316");
+                txScatter.LegendText = "TX (KB/s)";
+            }
+
+            _formsPlot.Plot.ShowLegend();
+            _formsPlot.Plot.Axes.AutoScale();
+            _formsPlot.Plot.Axes.DateTimeTicksBottom();
+            _formsPlot.Refresh();
+            return;
+        }
+
         List<MetricDataPointItem> points = _currentMetricType switch
         {
             MetricViewType.Cpu => _cpuPoints,
@@ -448,9 +523,11 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
         if (points.Count == 0)
         {
             _lblPeakValue.Text = "—";
+            _lblPeakValue.ForeColor = System.Drawing.Color.FromArgb(15, 23, 42);
             _lblAvgValue.Text = "—";
             _lblMinValue.Text = "—";
-            _formsPlot.Plot.Clear();
+            if (_lblPeakSub is not null) _lblPeakSub.Text = "In selected window";
+            _formsPlot.Plot.Axes.AutoScale();
             _formsPlot.Refresh();
             return;
         }
@@ -482,14 +559,43 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
                 if (_lblPeakSub is not null) _lblPeakSub.Text = "Optimal performance";
             }
         }
-        else
+        else if (_currentMetricType == MetricViewType.Disk)
         {
-            _lblPeakValue.ForeColor = System.Drawing.Color.FromArgb(15, 23, 42);
-            if (_lblPeakSub is not null) _lblPeakSub.Text = "In selected window";
+            if (_diskHoursToFull.HasValue)
+            {
+                _lblPeakValue.ForeColor = _diskHoursToFull.Value < 24
+                    ? System.Drawing.Color.FromArgb(239, 68, 68)
+                    : System.Drawing.Color.FromArgb(15, 23, 42);
+                if (_lblPeakSub is not null) _lblPeakSub.Text = $"Est. full in ~{_diskHoursToFull.Value:F1}h";
+            }
+            else
+            {
+                _lblPeakValue.ForeColor = System.Drawing.Color.FromArgb(15, 23, 42);
+                if (_lblPeakSub is not null) _lblPeakSub.Text = points.Count >= 12 ? "Stable" : "Collecting [1h]...";
+            }
+        }
+        else if (_currentMetricType == MetricViewType.Memory)
+        {
+            if (_memSlopeMbPerHour is > 10.0)
+            {
+                _lblPeakValue.ForeColor = System.Drawing.Color.FromArgb(239, 68, 68);
+                if (_lblPeakSub is not null) _lblPeakSub.Text = $"Leak warning: +{_memSlopeMbPerHour.Value:F1} MB/h";
+            }
+            else if (_memSlopeMbPerHour.HasValue)
+            {
+                _lblPeakValue.ForeColor = System.Drawing.Color.FromArgb(15, 23, 42);
+                string sign = _memSlopeMbPerHour.Value >= 0 ? "+" : "";
+                if (_lblPeakSub is not null) _lblPeakSub.Text = $"Slope: {sign}{_memSlopeMbPerHour.Value:F1} MB/h";
+            }
+            else
+            {
+                _lblPeakValue.ForeColor = System.Drawing.Color.FromArgb(15, 23, 42);
+                if (_lblPeakSub is not null) _lblPeakSub.Text = "Collecting [1h]...";
+            }
         }
 
         // Render biểu đồ ScottPlot 5
-        _formsPlot.Plot.Clear();
+        _formsPlot.Plot.HideLegend();
         double[] xs = points.Select(p => p.Timestamp.ToOADate()).ToArray();
         double[] ys = points.Select(p => p.Value).ToArray();
 
@@ -498,6 +604,19 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
         scatter.Color = _currentMetricType == MetricViewType.Cpu
             ? ScottPlot.Color.FromHex("#2563EB")
             : ScottPlot.Color.FromHex("#10B981");
+
+        // Đường dự báo nét đứt (+1h) cho Disk nếu có độ dốc giảm
+        if (_currentMetricType == MetricViewType.Disk && _diskHoursToFull is > 0 && points.Count > 0)
+        {
+            var last = points[^1];
+            double nextVal = Math.Max(0, last.Value - (last.Value / _diskHoursToFull.Value));
+            var forecastLine = _formsPlot.Plot.Add.Scatter(
+                new[] { last.Timestamp.ToOADate(), last.Timestamp.AddHours(1).ToOADate() },
+                new[] { last.Value, nextVal });
+            forecastLine.Color = ScottPlot.Color.FromHex("#EF4444");
+            forecastLine.LineWidth = 2f;
+            forecastLine.LinePattern = ScottPlot.LinePattern.Dashed;
+        }
 
         // Tự động co giãn cả trục X (thời gian) và Y theo dữ liệu mới
         _formsPlot.Plot.Axes.AutoScale();

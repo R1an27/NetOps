@@ -35,6 +35,7 @@ public partial class AgentsForm : AntdUI.Window
     private AntdUI.Progress prgCpu = null!;
     private AntdUI.Label lblRamValue = null!;
     private AntdUI.Label lblDiskValue = null!;
+    private AntdUI.Label lblNetworkValue = null!;
     private AntdUI.Button btnRefreshMetrics = null!;
     private AntdUI.Switch swAutoRefresh = null!;
     private AntdUI.Badge badgeMetricStatus = null!;
@@ -330,23 +331,28 @@ public partial class AgentsForm : AntdUI.Window
 
     private void InitializeMetricsUi()
     {
+        // AgentsForm đặt AutoHandDpi = false; cần nhân theo DeviceDpi/96 để đồng bộ kích thước với Designer.
+        float dpiScale = DeviceDpi > 0 ? DeviceDpi / 96f : 1f;
+        int S(int px) => (int)Math.Round(px * dpiScale);
+        float SF(float px) => px * dpiScale;
+
         badgeMetricStatus = new AntdUI.Badge
         {
             Text = "Optimal",
             State = AntdUI.TState.Success,
-            Dock = DockStyle.Right
+            Dock = DockStyle.Fill
         };
 
         // 1. Thẻ Card bo tròn lớn, hiện đại chứa các chỉ số Prometheus
         pnlMetrics = new AntdUI.Panel
         {
             Dock = DockStyle.Top,
-            Height = 240,
+            Height = S(284),
             Radius = 12,
             BorderWidth = 1F,
             BorderColor = Color.FromArgb(215, 225, 238),
             Back = Color.FromArgb(248, 250, 253),
-            Padding = new Padding(16, 12, 16, 12),
+            Padding = new Padding(S(14), S(10), S(14), S(10)),
             Margin = new Padding(0),
             Visible = false // Mặc định ẩn khi chưa chọn máy nào
         };
@@ -360,11 +366,11 @@ public partial class AgentsForm : AntdUI.Window
             BackColor = Color.Transparent
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F)); // Hàng 0: Tiêu đề + Badge
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52F)); // Hàng 1: CPU Utilization
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 74F)); // Hàng 2: RAM & DISK Cards
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 8F));  // Hàng 3: Khoảng đệm
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38F)); // Hàng 4: Toolbar nút bấm to rõ
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(26F)));  // Hàng 0: Tiêu đề + Badge
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(48F)));  // Hàng 1: CPU Utilization
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(142F))); // Hàng 2: RAM, DISK & NETWORK Cards
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(6F)));   // Hàng 3: Khoảng đệm
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(38F)));  // Hàng 4: Toolbar nút bấm to rõ
 
         // --- HÀNG 0: Tiêu đề + Badge trạng thái ---
         var headerPanel = new TableLayoutPanel
@@ -376,7 +382,7 @@ public partial class AgentsForm : AntdUI.Window
             BackColor = Color.Transparent
         };
         headerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        headerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        headerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(90F)));
         var lblHeader = new AntdUI.Label
         {
             Text = "LIVE PERFORMANCE METRICS",
@@ -399,9 +405,9 @@ public partial class AgentsForm : AntdUI.Window
             BackColor = Color.Transparent
         };
         cpuPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        cpuPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        cpuPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 26F));
-        cpuPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 26F));
+        cpuPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(72F)));
+        cpuPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(24F)));
+        cpuPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(24F)));
 
         var lblCpuCaption = new AntdUI.Label
         {
@@ -422,7 +428,7 @@ public partial class AgentsForm : AntdUI.Window
         prgCpu = new AntdUI.Progress
         {
             Dock = DockStyle.Fill,
-            Height = 22,
+            Height = S(20),
             Value = 0,
             Radius = 6,
             Fill = Color.FromArgb(52, 199, 89)
@@ -438,13 +444,14 @@ public partial class AgentsForm : AntdUI.Window
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
-            RowCount = 1,
-            Margin = new Padding(0, 4, 0, 4),
+            RowCount = 2,
+            Margin = new Padding(0, S(4), 0, S(4)),
             BackColor = Color.Transparent
         };
         statsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
         statsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-        statsGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        statsGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+        statsGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
 
         // Subcard 1: MEMORY
         var pnlRamCard = new AntdUI.Panel
@@ -454,7 +461,7 @@ public partial class AgentsForm : AntdUI.Window
             Back = Color.White,
             BorderWidth = 1F,
             BorderColor = Color.FromArgb(226, 232, 240),
-            Margin = new Padding(0, 0, 6, 0)
+            Margin = new Padding(0, 0, S(6), 0)
         };
         var ramLayout = new TableLayoutPanel
         {
@@ -462,9 +469,9 @@ public partial class AgentsForm : AntdUI.Window
             ColumnCount = 1,
             RowCount = 2,
             BackColor = Color.Transparent,
-            Padding = new Padding(12, 8, 12, 6)
+            Padding = new Padding(S(12), S(6), S(12), S(4))
         };
-        ramLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 20F));
+        ramLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(18F)));
         ramLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         var lblRamCaption = new AntdUI.Label
         {
@@ -478,7 +485,7 @@ public partial class AgentsForm : AntdUI.Window
         lblRamValue = new AntdUI.Label
         {
             Text = "—",
-            Font = new Font("Segoe UI", 15F, FontStyle.Bold),
+            Font = new Font("Segoe UI", 14F, FontStyle.Bold),
             ForeColor = Color.FromArgb(15, 23, 42),
             Dock = DockStyle.Fill,
             Margin = new Padding(0),
@@ -496,7 +503,7 @@ public partial class AgentsForm : AntdUI.Window
             Back = Color.White,
             BorderWidth = 1F,
             BorderColor = Color.FromArgb(226, 232, 240),
-            Margin = new Padding(6, 0, 0, 0)
+            Margin = new Padding(S(6), 0, 0, 0)
         };
         var diskLayout = new TableLayoutPanel
         {
@@ -504,9 +511,9 @@ public partial class AgentsForm : AntdUI.Window
             ColumnCount = 1,
             RowCount = 2,
             BackColor = Color.Transparent,
-            Padding = new Padding(12, 8, 12, 6)
+            Padding = new Padding(S(12), S(6), S(12), S(4))
         };
-        diskLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 20F));
+        diskLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(18F)));
         diskLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         var lblDiskCaption = new AntdUI.Label
         {
@@ -520,7 +527,7 @@ public partial class AgentsForm : AntdUI.Window
         lblDiskValue = new AntdUI.Label
         {
             Text = "—",
-            Font = new Font("Segoe UI", 15F, FontStyle.Bold),
+            Font = new Font("Segoe UI", 14F, FontStyle.Bold),
             ForeColor = Color.FromArgb(15, 23, 42),
             Dock = DockStyle.Fill,
             Margin = new Padding(0),
@@ -530,8 +537,52 @@ public partial class AgentsForm : AntdUI.Window
         diskLayout.Controls.Add(lblDiskValue, 0, 1);
         pnlDiskCard.Controls.Add(diskLayout);
 
+        // Subcard 3: NETWORK (RX / TX)
+        var pnlNetCard = new AntdUI.Panel
+        {
+            Dock = DockStyle.Fill,
+            Radius = 8,
+            Back = Color.White,
+            BorderWidth = 1F,
+            BorderColor = Color.FromArgb(226, 232, 240),
+            Margin = new Padding(0, S(6), 0, 0)
+        };
+        var netLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            BackColor = Color.Transparent,
+            Padding = new Padding(S(12), S(6), S(12), S(4))
+        };
+        netLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(18F)));
+        netLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        var lblNetCaption = new AntdUI.Label
+        {
+            Text = "NETWORK (RX / TX)",
+            Font = new Font("Segoe UI", 8F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(100, 116, 139),
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+        lblNetworkValue = new AntdUI.Label
+        {
+            Text = "—",
+            Font = new Font("Segoe UI", 13F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(15, 23, 42),
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+        netLayout.Controls.Add(lblNetCaption, 0, 0);
+        netLayout.Controls.Add(lblNetworkValue, 0, 1);
+        pnlNetCard.Controls.Add(netLayout);
+
         statsGrid.Controls.Add(pnlRamCard, 0, 0);
         statsGrid.Controls.Add(pnlDiskCard, 1, 0);
+        statsGrid.Controls.Add(pnlNetCard, 0, 1);
+        statsGrid.SetColumnSpan(pnlNetCard, 2);
         layout.Controls.Add(statsGrid, 0, 2);
 
         // --- HÀNG 4: Toolbar (Refresh + History + Auto-refresh) ---
@@ -540,24 +591,23 @@ public partial class AgentsForm : AntdUI.Window
             Dock = DockStyle.Fill,
             ColumnCount = 4,
             RowCount = 1,
-            Margin = new Padding(0, 4, 0, 0),
+            Margin = new Padding(0, S(2), 0, 0),
             BackColor = Color.Transparent
         };
-        actionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 105F)); // Nút Refresh
-        actionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 105F)); // Nút History
-        actionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));  // Nhãn Auto-refresh
-        actionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));       // Switch Auto-refresh
+        actionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(96F)));  // Nút Refresh
+        actionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(96F)));  // Nút History
+        actionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));      // Nhãn Auto-refresh
+        actionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(52F)));  // Switch Auto-refresh
         actionsPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
         btnRefreshMetrics = new AntdUI.Button
         {
             Text = "Refresh",
-            Width = 100,
-            Height = 36,
             Radius = 6,
             Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
             Type = AntdUI.TTypeMini.Primary,
-            Dock = DockStyle.Left,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, S(8), 0),
             Cursor = Cursors.Hand
         };
         btnRefreshMetrics.Click += async (_, _) => await FetchMetricsForSelectedAgentAsync();
@@ -565,12 +615,11 @@ public partial class AgentsForm : AntdUI.Window
         var btnHistory = new AntdUI.Button
         {
             Text = "History",
-            Width = 100,
-            Height = 36,
             Radius = 6,
             Font = new Font("Segoe UI", 9F, FontStyle.Bold),
             Type = AntdUI.TTypeMini.Default,
-            Dock = DockStyle.Left,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, S(8), 0),
             Cursor = Cursors.Hand
         };
         btnHistory.Click += (_, _) =>
@@ -592,8 +641,10 @@ public partial class AgentsForm : AntdUI.Window
         swAutoRefresh = new AntdUI.Switch
         {
             Checked = false,
-            Dock = DockStyle.Right,
-            Margin = new Padding(6, 6, 0, 0)
+            Size = new Size(S(44), S(22)),
+            Anchor = AnchorStyles.Right,
+            Margin = new Padding(S(6), 0, 0, 0),
+            Cursor = Cursors.Hand
         };
         swAutoRefresh.CheckedChanged += (_, _) => tmrMetrics.Enabled = swAutoRefresh.Checked;
 
@@ -644,28 +695,36 @@ public partial class AgentsForm : AntdUI.Window
                 return;
             }
 
-            if (metrics is null)
+            if (metrics is null || metrics.IsStale)
             {
-                lblCpuTitle.Text = "—";
-                lblRamValue.Text = "No data";
-                lblDiskValue.Text = "No data";
+                lblCpuTitle.Text = "Stale";
+                lblCpuTitle.ForeColor = Color.FromArgb(148, 163, 184);
                 prgCpu.Value = 0;
+                prgCpu.Fill = Color.FromArgb(203, 213, 225);
+
+                lblRamValue.Text = "Stale";
+                lblDiskValue.Text = "Stale";
+                lblNetworkValue.Text = "Stale";
                 return;
             }
 
-            // Nếu Agent mới kết nối (< 10s), Prometheus có thể chưa kịp nhận nhịp OTLP đầu tiên
-            if (metrics.CpuPercent <= 0 && metrics.MemoryUsedBytes <= 0 && metrics.DiskFreeBytes <= 0)
+            if (metrics.CpuPercent.HasValue)
+                UpdateCpuDisplay(metrics.CpuPercent.Value);
+            else
             {
-                lblCpuTitle.Text = "Waiting...";
-                lblRamValue.Text = "Collecting...";
-                lblDiskValue.Text = "Collecting...";
+                lblCpuTitle.Text = "Stale";
+                lblCpuTitle.ForeColor = Color.FromArgb(148, 163, 184);
                 prgCpu.Value = 0;
-                return;
+                prgCpu.Fill = Color.FromArgb(203, 213, 225);
             }
 
-            UpdateCpuDisplay(metrics.CpuPercent);
-            lblRamValue.Text = MetricsFormatter.FormatBytes(metrics.MemoryUsedBytes);
-            lblDiskValue.Text = $"{MetricsFormatter.FormatBytes(metrics.DiskFreeBytes)} free";
+            lblRamValue.Text = metrics.MemoryUsedBytes.HasValue
+                ? MetricsFormatter.FormatBytes(metrics.MemoryUsedBytes.Value) : "Stale";
+            lblDiskValue.Text = metrics.DiskFreeBytes.HasValue
+                ? $"{MetricsFormatter.FormatBytes(metrics.DiskFreeBytes.Value)} free" : "Stale";
+            lblNetworkValue.Text = (metrics.NetworkRxKbps.HasValue && metrics.NetworkTxKbps.HasValue)
+                ? $"RX {metrics.NetworkRxKbps.Value:F1} / TX {metrics.NetworkTxKbps.Value:F1} KB/s"
+                : "Stale";
         }
         catch (OperationCanceledException) { }
         catch

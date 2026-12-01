@@ -23,6 +23,8 @@ public sealed class HeartbeatMessage
     public double CpuUsagePercent { get; set; }
     public long MemoryUsedBytes { get; set; }
     public long DiskFreeBytes { get; set; }
+    public double NetworkRxKbps { get; set; }
+    public double NetworkTxKbps { get; set; }
 }
 
 public sealed class CommandRequest
