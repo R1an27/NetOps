@@ -1,4 +1,5 @@
 namespace NetOps.Desktop;
+
 using Duende.IdentityModel.OidcClient;
 using Microsoft.AspNetCore.SignalR.Client;
 using NetOps.Shared;
@@ -45,9 +46,17 @@ public partial class Form1 : AntdUI.Window
     private int _outputLineCount;
     private AntdUI.Button btnLogout;
 
+    // [BỔ SUNG - CK03] Nút Stop dừng khẩn cấp lệnh đang chạy và thông tin định tuyến lệnh hiện tại
+    private AntdUI.Button btnStop = null!;
+    private string? _activeAgentId;
+    private string? _activeCommandId;
+    private bool _stoppingCommand;
+    private readonly HashSet<string> _completedCommandIds = new(StringComparer.Ordinal);
+
     public Form1()
     {
         InitializeComponent();
+        InitializeStopButton();
         btnLogout = new AntdUI.Button
         {
             Text = "Logout",
@@ -119,6 +128,67 @@ public partial class Form1 : AntdUI.Window
 
     }
 
+    // [BỔ SUNG - CK03] Khởi tạo nút Stop đặt ngay cạnh nút Send để dừng khẩn cấp lệnh treo
+    private void InitializeStopButton()
+    {
+        btnStop = new AntdUI.Button
+        {
+            Text = "Stop",
+            Radius = 7,
+            Cursor = Cursors.Hand,
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            BorderWidth = 1F,
+            DefaultBack = Color.FromArgb(254, 242, 242),
+            DefaultBorderColor = Color.FromArgb(254, 202, 202),
+            ForeColor = Color.FromArgb(185, 28, 28),
+            Enabled = false
+        };
+        btnStop.Click += btnStop_Click;
+
+        if (btnSend.Parent is TableLayoutPanel sendTable)
+        {
+            var pos = sendTable.GetPositionFromControl(btnSend);
+            var rowSpan = sendTable.GetRowSpan(btnSend);
+            btnStop.Dock = DockStyle.Fill;
+            btnStop.Margin = new Padding(8, btnSend.Margin.Top, btnSend.Margin.Right, btnSend.Margin.Bottom);
+
+            sendTable.ColumnCount += 1;
+            sendTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92F));
+            sendTable.Controls.Add(btnStop, sendTable.ColumnCount - 1, pos.Row);
+            if (rowSpan > 1)
+                sendTable.SetRowSpan(btnStop, rowSpan);
+        }
+        else if (btnSend.Parent is FlowLayoutPanel flowPanel)
+        {
+            btnStop.Size = new Size(88, btnSend.Height);
+            btnStop.Margin = new Padding(8, btnSend.Margin.Top, btnSend.Margin.Right, btnSend.Margin.Bottom);
+            flowPanel.Controls.Add(btnStop);
+            flowPanel.Controls.SetChildIndex(btnStop, flowPanel.Controls.GetChildIndex(btnSend) + 1);
+        }
+        else if (btnSend.Parent is Control container)
+        {
+            if (btnSend.Width > 170)
+                btnSend.Width -= 96;
+
+            btnStop.Size = new Size(88, btnSend.Height);
+            btnStop.Location = new Point(btnSend.Right + 8, btnSend.Top);
+            btnStop.Anchor = btnSend.Anchor;
+            container.Controls.Add(btnStop);
+        }
+    }
+
+    // [BỔ SUNG - CK03] Đồng bộ trạng thái bật/tắt nút Stop theo lệnh đang chạy
+    private void UpdateStopButtonState()
+    {
+        if (btnStop is null || btnStop.IsDisposed)
+            return;
+
+        btnStop.Enabled = !_stoppingCommand
+            && _hubConnection.State == HubConnectionState.Connected
+            && !string.IsNullOrWhiteSpace(_activeAgentId)
+            && !string.IsNullOrWhiteSpace(_activeCommandId);
+    }
+
     private Task ReceiveCommandOutputAsync(CommandOutput output)
     {
         return RunOnUiAsync(() =>
@@ -145,6 +215,22 @@ public partial class Form1 : AntdUI.Window
 
             if (output.IsCompleted)
             {
+                // [BỔ SUNG - CK03] Đánh dấu lệnh đã hoàn tất/bị hủy và khóa lại nút Stop
+                if (!string.IsNullOrWhiteSpace(output.CommandId))
+                {
+                    if (_completedCommandIds.Count > 200)
+                        _completedCommandIds.Clear();
+                    _completedCommandIds.Add(output.CommandId);
+
+                    if (string.Equals(_activeCommandId, output.CommandId, StringComparison.Ordinal))
+                    {
+                        _activeCommandId = null;
+                        _activeAgentId = null;
+                    }
+                }
+                _stoppingCommand = false;
+                UpdateStopButtonState();
+
                 if (txtResult.Text.Length == 0)
                 {
                     lblEmptyTitle.Text = "No output returned";
@@ -336,8 +422,8 @@ public partial class Form1 : AntdUI.Window
             SetStatus($"Sign-in failed: {ex.Message}", true);
         }
     }
-        
-      private async void btnLogout_Click(object? sender, EventArgs e)
+
+    private async void btnLogout_Click(object? sender, EventArgs e)
     {
         await SignOutAsync();
     }
@@ -425,6 +511,12 @@ public partial class Form1 : AntdUI.Window
     private void ResetUiAfterLogout()
     {
         _agents.Clear();
+        _activeAgentId = null;
+        _activeCommandId = null;
+        _stoppingCommand = false;
+        _completedCommandIds.Clear();
+        UpdateStopButtonState();
+
         txtAgentId.Text = string.Empty;
         txtCommand.Text = string.Empty;
         txtResult.Clear();
@@ -454,14 +546,22 @@ public partial class Form1 : AntdUI.Window
         btnConnect.Text = "Connect";
         btnConnect.Enabled = !connected && !_connecting;
         btnSend.Enabled = connected && !btnSend.Loading;
+        UpdateStopButtonState();
     }
 
     private Task OnConnectionClosedAsync(Exception? exception)
     {
         return RunOnUiAsync(() =>
         {
+            _activeAgentId = null;
+            _activeCommandId = null;
+            _stoppingCommand = false;
+
             if (string.IsNullOrEmpty(_accessToken))
+            {
+                UpdateStopButtonState();
                 return;
+            }
             SetConnectionState(false, "Disconnected", AntdUI.TState.Error);
             SetStatus("Connection lost. Click Connect to reconnect to the server.", true);
         });
@@ -600,15 +700,20 @@ public partial class Form1 : AntdUI.Window
         // Bấm gửi thì tạm thời khoá nút lại
         btnSend.Enabled = false;
         btnSend.Loading = true;
+        _activeAgentId = null;
+        _activeCommandId = null;
+        _stoppingCommand = false;
+        UpdateStopButtonState();
         SetStatus("Submitting command...");
         badgeOutput.State = AntdUI.TState.Processing;
         badgeOutput.Text = "Submitting command";
 
         try
         {
+            var targetAgentId = txtAgentId.Text.Trim();
             var request = new SubmitCommandRequest
             {
-                AgentId = txtAgentId.Text.Trim(),
+                AgentId = targetAgentId,
                 CommandText = txtCommand.Text,
                 TimeoutSeconds = (int)nudTimeout.Value
             };
@@ -621,6 +726,14 @@ public partial class Form1 : AntdUI.Window
 
             if (IsDisposed)
                 return;
+
+            // [BỔ SUNG - CK03] Lưu CommandId đang chạy để kích hoạt nút Stop (nếu lệnh chưa kết thúc trước khi phản hồi về)
+            if (!_completedCommandIds.Contains(response.CommandId))
+            {
+                _activeAgentId = targetAgentId;
+                _activeCommandId = response.CommandId;
+                UpdateStopButtonState();
+            }
 
             SetStatus($"Submitted: {response.CommandId}");
             if (badgeOutput.Text == "Submitting command")
@@ -650,6 +763,72 @@ public partial class Form1 : AntdUI.Window
             {
                 btnSend.Loading = false;
                 btnSend.Enabled = _hubConnection.State == HubConnectionState.Connected;
+            }
+        }
+    }
+
+    // [BỔ SUNG - CK03] Xử lý bấm nút Stop: gửi tín hiệu ngắt khẩn cấp lệnh đang treo xuống Agent qua Server
+    private async void btnStop_Click(object? sender, EventArgs e)
+    {
+        if (_stoppingCommand
+            || string.IsNullOrWhiteSpace(_activeAgentId)
+            || string.IsNullOrWhiteSpace(_activeCommandId))
+        {
+            return;
+        }
+
+        if (_hubConnection.State != HubConnectionState.Connected)
+        {
+            SetStatus("Please connect to the server before stopping.", true);
+            return;
+        }
+
+        var agentId = _activeAgentId;
+        var commandId = _activeCommandId;
+
+        _stoppingCommand = true;
+        btnStop.Loading = true;
+        UpdateStopButtonState();
+        SetStatus($"Stopping command {commandId}...");
+
+        try
+        {
+            using var stopTimeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await _hubConnection.InvokeAsync(
+                "StopCommand",
+                agentId,
+                commandId,
+                stopTimeoutCts.Token);
+
+            if (IsDisposed)
+                return;
+
+            SetStatus($"Stop signal sent for command {commandId}.");
+        }
+        catch (OperationCanceledException)
+        {
+            if (IsDisposed)
+                return;
+
+            SetStatus("Stop request timed out.", true);
+        }
+        catch (Exception ex)
+        {
+            if (IsDisposed)
+                return;
+
+            // Nếu Server báo lệnh đã kết thúc rồi thì dọn trạng thái nút Stop
+            _activeAgentId = null;
+            _activeCommandId = null;
+            SetStatus($"Stop failed: {ex.Message}", true);
+        }
+        finally
+        {
+            if (!IsDisposed)
+            {
+                _stoppingCommand = false;
+                btnStop.Loading = false;
+                UpdateStopButtonState();
             }
         }
     }
