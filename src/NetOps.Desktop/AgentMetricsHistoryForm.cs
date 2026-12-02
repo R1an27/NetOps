@@ -91,9 +91,9 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
             BackColor = System.Drawing.Color.Transparent,
             Padding = new Padding(20, 16, 20, 16)
         };
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 50F));  // Header
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 56F));  // Header
         mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48F));  // Toolbar
-        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 86F));  // 3 KPI Cards
+        mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 100F)); // 3 KPI Cards
         mainLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F)); // Biểu đồ ScottPlot
         mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44F));  // Footer
 
@@ -117,7 +117,9 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
 
     private Control CreateHeaderPanel()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = new Padding(0) };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Margin = new Padding(0) };
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
@@ -138,6 +140,42 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
 
         panel.Controls.Add(lblTitle, 0, 0);
         panel.Controls.Add(lblSubtitle, 0, 1);
+        // Refresh & Status căn giữa theo chiều dọc của Header
+        var rightPanel = new FlowLayoutPanel
+        {
+            Anchor = AnchorStyles.Right,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false, // KHÔNG CHO PHÉP XUỐNG DÒNG
+            AutoSize = true,
+            Margin = new Padding(0)
+        };
+        _btnRefresh = new AntdUI.Button
+        {
+            Text = "Refresh",
+            Width = 84,
+            Height = 32,
+            Radius = 6,
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            Type = AntdUI.TTypeMini.Primary,
+            Cursor = Cursors.Hand,
+            Margin = new Padding(4, 0, 0, 0)
+        };
+        _btnRefresh.Click += async (_, _) => await FetchHistoryDataAsync();
+
+        _lblStatus = new AntdUI.Label
+        {
+            Text = "Ready",
+            Font = new Font("Segoe UI", 8.5F),
+            ForeColor = System.Drawing.Color.FromArgb(148, 163, 184),
+            AutoSize = true,
+            Margin = new Padding(0, 7, 8, 0)
+        };
+        rightPanel.Controls.Add(_btnRefresh);
+        rightPanel.Controls.Add(_lblStatus);
+        panel.Controls.Add(rightPanel, 1, 0);
+        panel.SetRowSpan(rightPanel, 2);
+
         return panel;
     }
 
@@ -146,14 +184,13 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
         var panel = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 3,
+            ColumnCount = 2,
             RowCount = 1,
             Margin = new Padding(0, 4, 0, 4),
             BackColor = System.Drawing.Color.Transparent
         };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));   // Cột 0: Dải thời gian (Range)
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));   // Cột 1: Loại chỉ số (CPU/RAM/Disk)
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F)); // Cột 2: Status & Refresh căn phải
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F)); // Cột 1: Loại chỉ số (CPU/RAM/Disk/Network)
 
         // 1. Nhóm nút dải: 5m, 15m, 1h, 3h, 6h
         var rangePanel = new FlowLayoutPanel
@@ -202,7 +239,7 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
         }
         panel.Controls.Add(rangePanel, 0, 0);
 
-        // 2. Nhóm nút chỉ số (CPU / Memory / Disk)
+        // 2. Nhóm nút chỉ số (CPU / Memory / Disk / Network)
         var metricTypePanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -241,40 +278,6 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
         }
         panel.Controls.Add(metricTypePanel, 1, 0);
 
-        // 3. Nhóm nút Refresh & Status căn phải
-        var rightPanel = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.RightToLeft,
-            WrapContents = false, // KHÔNG CHO PHÉP XUỐNG DÒNG
-            AutoSize = true,
-            Margin = new Padding(0)
-        };
-        _btnRefresh = new AntdUI.Button
-        {
-            Text = "Refresh",
-            Width = 84,
-            Height = 32,
-            Radius = 6,
-            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
-            Type = AntdUI.TTypeMini.Primary,
-            Cursor = Cursors.Hand,
-            Margin = new Padding(4, 0, 0, 0)
-        };
-        _btnRefresh.Click += async (_, _) => await FetchHistoryDataAsync();
-
-        _lblStatus = new AntdUI.Label
-        {
-            Text = "Ready",
-            Font = new Font("Segoe UI", 8.5F),
-            ForeColor = System.Drawing.Color.FromArgb(148, 163, 184),
-            AutoSize = true,
-            Margin = new Padding(0, 7, 8, 0)
-        };
-        rightPanel.Controls.Add(_btnRefresh);
-        rightPanel.Controls.Add(_lblStatus);
-        panel.Controls.Add(rightPanel, 2, 0);
-
         return panel;
     }
 
@@ -294,7 +297,7 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
 
     private Control CreateKpiCardsPanel()
     {
-        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = new Padding(0, 6, 0, 6) };
+        var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = new Padding(0, 6, 0, 4) };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34F));
@@ -307,15 +310,15 @@ public partial class AgentMetricsHistoryForm : AntdUI.Window
 
     private AntdUI.Panel CreateSingleCard(string caption, out AntdUI.Label valLabel, out AntdUI.Label subLabel)
     {
-        var card = new AntdUI.Panel { Dock = DockStyle.Fill, Radius = 8, Back = System.Drawing.Color.White, BorderWidth = 1F, BorderColor = System.Drawing.Color.FromArgb(226, 232, 240), Margin = new Padding(4, 0, 4, 0), Padding = new Padding(12, 8, 12, 6) };
+        var card = new AntdUI.Panel { Dock = DockStyle.Fill, Radius = 8, Back = System.Drawing.Color.White, BorderWidth = 1F, BorderColor = System.Drawing.Color.FromArgb(226, 232, 240), Margin = new Padding(4, 0, 4, 0), Padding = new Padding(14, 10, 14, 8) };
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, BackColor = System.Drawing.Color.Transparent };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 18F));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 16F));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 22F));
 
-        var lblCap = new AntdUI.Label { Text = caption, Font = new Font("Segoe UI", 7.5F, FontStyle.Bold), ForeColor = System.Drawing.Color.FromArgb(100, 116, 139), Dock = DockStyle.Fill };
-        valLabel = new AntdUI.Label { Text = "—", Font = new Font("Segoe UI", 16F, FontStyle.Bold), ForeColor = System.Drawing.Color.FromArgb(15, 23, 42), Dock = DockStyle.Fill };
-        subLabel = new AntdUI.Label { Text = "In selected window", Font = new Font("Segoe UI", 7.5F), ForeColor = System.Drawing.Color.FromArgb(148, 163, 184), Dock = DockStyle.Fill };
+        var lblCap = new AntdUI.Label { Text = caption, Font = new Font("Segoe UI", 7.5F, FontStyle.Bold), ForeColor = System.Drawing.Color.FromArgb(100, 116, 139), Dock = DockStyle.Fill, Margin = new Padding(0), TextAlign = ContentAlignment.MiddleLeft };
+        valLabel = new AntdUI.Label { Text = "—", Font = new Font("Segoe UI", 16F, FontStyle.Bold), ForeColor = System.Drawing.Color.FromArgb(15, 23, 42), Dock = DockStyle.Fill, Margin = new Padding(0), TextAlign = ContentAlignment.MiddleLeft };
+        subLabel = new AntdUI.Label { Text = "In selected window", Font = new Font("Segoe UI", 7.5F), ForeColor = System.Drawing.Color.FromArgb(148, 163, 184), Dock = DockStyle.Fill, Margin = new Padding(0), TextAlign = ContentAlignment.MiddleLeft };
 
         layout.Controls.Add(lblCap, 0, 0);
         layout.Controls.Add(valLabel, 0, 1);
