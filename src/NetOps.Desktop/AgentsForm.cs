@@ -35,7 +35,8 @@ public partial class AgentsForm : AntdUI.Window
     private AntdUI.Progress prgCpu = null!;
     private AntdUI.Label lblRamValue = null!;
     private AntdUI.Label lblDiskValue = null!;
-    private AntdUI.Label lblNetworkValue = null!;
+    private AntdUI.Label lblNetworkRxValue = null!;
+    private AntdUI.Label lblNetworkTxValue = null!;
     private AntdUI.Button btnRefreshMetrics = null!;
     private AntdUI.Switch swAutoRefresh = null!;
     private AntdUI.Badge badgeMetricStatus = null!;
@@ -139,6 +140,11 @@ public partial class AgentsForm : AntdUI.Window
 
     private void SelectCandidate(AgentSummary? agent)
     {
+        _metricsFetchCts?.Cancel();
+        if (lblNetworkRxValue is not null)
+            lblNetworkRxValue.Text = "—";
+        if (lblNetworkTxValue is not null)
+            lblNetworkTxValue.Text = "—";
         _candidate = agent;
         lblSelectedName.Text = agent is null ? "No agent selected" : agent.Hostname;
         badgeSelected.Text = agent is null ? "Choose a row" : agent.IsOnline ? "Online" : "Offline";
@@ -537,15 +543,15 @@ public partial class AgentsForm : AntdUI.Window
         diskLayout.Controls.Add(lblDiskValue, 0, 1);
         pnlDiskCard.Controls.Add(diskLayout);
 
-        // Subcard 3: NETWORK (RX / TX)
-        var pnlNetCard = new AntdUI.Panel
+        // Subcard 3: NETWORK RX (Download)
+        var pnlNetRxCard = new AntdUI.Panel
         {
             Dock = DockStyle.Fill,
             Radius = 8,
             Back = Color.White,
             BorderWidth = 1F,
             BorderColor = Color.FromArgb(226, 232, 240),
-            Margin = new Padding(0, S(6), 0, 0)
+            Margin = new Padding(0, S(6), S(6), 0)
         };
         var netLayout = new TableLayoutPanel
         {
@@ -559,30 +565,72 @@ public partial class AgentsForm : AntdUI.Window
         netLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         var lblNetCaption = new AntdUI.Label
         {
-            Text = "NETWORK (RX / TX)",
+            Text = "↓ NETWORK RX",
             Font = new Font("Segoe UI", 8F, FontStyle.Bold),
             ForeColor = Color.FromArgb(100, 116, 139),
             Dock = DockStyle.Fill,
             Margin = new Padding(0),
             TextAlign = ContentAlignment.MiddleLeft
         };
-        lblNetworkValue = new AntdUI.Label
+        lblNetworkRxValue = new AntdUI.Label
         {
             Text = "—",
-            Font = new Font("Segoe UI", 13F, FontStyle.Bold),
+            Font = new Font("Segoe UI", 15F, FontStyle.Bold),
             ForeColor = Color.FromArgb(15, 23, 42),
             Dock = DockStyle.Fill,
             Margin = new Padding(0),
             TextAlign = ContentAlignment.MiddleLeft
         };
         netLayout.Controls.Add(lblNetCaption, 0, 0);
-        netLayout.Controls.Add(lblNetworkValue, 0, 1);
-        pnlNetCard.Controls.Add(netLayout);
+        netLayout.Controls.Add(lblNetworkRxValue, 0, 1);
+        pnlNetRxCard.Controls.Add(netLayout);
+
+        // Subcard 4: NETWORK TX (Upload)
+        var pnlNetTxCard = new AntdUI.Panel
+        {
+            Dock = DockStyle.Fill,
+            Radius = 8,
+            Back = Color.White,
+            BorderWidth = 1F,
+            BorderColor = Color.FromArgb(226, 232, 240),
+            Margin = new Padding(S(6), S(6), 0, 0)
+        };
+        var netTxLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            BackColor = Color.Transparent,
+            Padding = new Padding(S(12), S(6), S(12), S(4))
+        };
+        netTxLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(18F)));
+        netTxLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        var lblNetTxCaption = new AntdUI.Label
+        {
+            Text = "↑ NETWORK TX",
+            Font = new Font("Segoe UI", 8F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(100, 116, 139),
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+        lblNetworkTxValue = new AntdUI.Label
+        {
+            Text = "—",
+            Font = new Font("Segoe UI", 15F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(15, 23, 42),
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+        netTxLayout.Controls.Add(lblNetTxCaption, 0, 0);
+        netTxLayout.Controls.Add(lblNetworkTxValue, 0, 1);
+        pnlNetTxCard.Controls.Add(netTxLayout);
 
         statsGrid.Controls.Add(pnlRamCard, 0, 0);
         statsGrid.Controls.Add(pnlDiskCard, 1, 0);
-        statsGrid.Controls.Add(pnlNetCard, 0, 1);
-        statsGrid.SetColumnSpan(pnlNetCard, 2);
+        statsGrid.Controls.Add(pnlNetRxCard, 0, 1);
+        statsGrid.Controls.Add(pnlNetTxCard, 1, 1);
         layout.Controls.Add(statsGrid, 0, 2);
 
         // --- HÀNG 4: Toolbar (Refresh + History + Auto-refresh) ---
@@ -704,7 +752,8 @@ public partial class AgentsForm : AntdUI.Window
 
                 lblRamValue.Text = "Stale";
                 lblDiskValue.Text = "Stale";
-                lblNetworkValue.Text = "Stale";
+                lblNetworkRxValue.Text = "Stale";
+                lblNetworkTxValue.Text = "Stale";
                 return;
             }
 
@@ -722,8 +771,11 @@ public partial class AgentsForm : AntdUI.Window
                 ? MetricsFormatter.FormatBytes(metrics.MemoryUsedBytes.Value) : "Stale";
             lblDiskValue.Text = metrics.DiskFreeBytes.HasValue
                 ? $"{MetricsFormatter.FormatBytes(metrics.DiskFreeBytes.Value)} free" : "Stale";
-            lblNetworkValue.Text = (metrics.NetworkRxKbps.HasValue && metrics.NetworkTxKbps.HasValue)
-                ? $"RX {metrics.NetworkRxKbps.Value:F1} / TX {metrics.NetworkTxKbps.Value:F1} KB/s"
+            lblNetworkRxValue.Text = metrics.NetworkRxKbps.HasValue
+                ? $"{metrics.NetworkRxKbps.Value:F1} KB/s"
+                : "Stale";
+            lblNetworkTxValue.Text = metrics.NetworkTxKbps.HasValue
+                ? $"{metrics.NetworkTxKbps.Value:F1} KB/s"
                 : "Stale";
         }
         catch (OperationCanceledException) { }
