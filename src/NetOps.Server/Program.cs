@@ -86,7 +86,12 @@ builder.Services.AddMemoryCache();
 
 // Đăng ký PostgreSQL DbContext, health check và cổng lưu danh bạ Agent (bỏ qua nếu chạy offline không có netopsdb)
 builder.Services.AddNetOpsDatabase(builder.Configuration);
+builder.Services.Configure<AlertingOptions>(builder.Configuration.GetSection(AlertingOptions.SectionName));
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<CommandHistoryService>();
+builder.Services.AddSingleton<AlertNotificationService>();
+builder.Services.AddSingleton<AlertMonitorService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<AlertMonitorService>());
 
 // Tạo và quản lý đối tượng AgentConnectionManager
 // ASP.NET core sẽ lo việc lấy đối tượng có tên là logger
@@ -433,6 +438,7 @@ app.MapHub<NetOpsHub>("/hubs/netops")
     .RequireAuthorization();
 
 app.MapCommandHistoryEndpoints();
+app.MapAlertEndpoints();
 
 await app.InitializeNetOpsDatabaseAsync();
 

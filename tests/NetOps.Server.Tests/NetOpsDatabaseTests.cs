@@ -395,5 +395,52 @@ public class NetOpsDatabaseTests
         var loadedCmd = await readDb.CommandExecutions.Include(x => x.CleanupProposal).SingleAsync(x => x.CommandId == cmdId);
         Assert.Equal(proposalId, loadedCmd.CleanupProposal!.Id);
         Assert.Contains("/tmp", loadedCmd.CleanupProposal.DryRunTargetsJson);
+
+        // Kiểm thử nghiệp vụ CK04 & CK06 trực tiếp trên PostgreSQL 16 (ExecuteUpdateAsync, transaction, UTF-8 128KB, jsonb).
+        var pgFactory = new TestDbContextFactory(options);
+        var cmdSvc = new CommandHistoryService(pgFactory);
+        var opUser = TestInfrastructure.CreatePrincipal("pg-op", "pg-operator", "NetOpsOperator");
+        var pgCmdId = $"pg-ck04-{Guid.NewGuid():N}";
+        await cmdSvc.RecordSubmittedAsync(pgCmdId, agentId, "pg-conn", "df -h", 60, opUser, "NetOpsOperator", null, null);
+        await cmdSvc.MarkDispatchedAsync(pgCmdId);
+        cmdSvc.AppendOutputChunk(pgCmdId, agentId, string.Concat(Enumerable.Repeat("Tiếng Việt ", 15000)), false);
+        await cmdSvc.CompleteFromAgentAsync(new CommandOutput { AgentId = agentId, CommandId = pgCmdId, OutputLine = "done", IsCompleted = true, ExitCode = 0 });
+
+        var loadedPgCmd = await readDb.CommandExecutions.SingleAsync(x => x.CommandId == pgCmdId);
+        Assert.Equal("Completed", loadedPgCmd.Status);
+        Assert.True(loadedPgCmd.IsOutputTruncated);
+        Assert.InRange(loadedPgCmd.OutputBytes, 1, CommandHistoryService.MaxOutputBytes);
+
+        using var pgNotifier = new AlertNotificationService(
+            new NullHubContext(),
+            Microsoft.Extensions.Options.Options.Create(new AlertingOptions()),
+            NullLogger<AlertNotificationService>.Instance);
+        var monitor = new AlertMonitorService(
+            new AgentConnectionManager(NullLogger<AgentConnectionManager>.Instance),
+            pgNotifier,
+            Microsoft.Extensions.Options.Options.Create(new AlertingOptions { SeedDefaultRules = true }),
+            NullLogger<AlertMonitorService>.Instance,
+            pgFactory);
+        await monitor.EnsureDefaultRulesAsync();
+        Assert.True(await readDb.AlertRules.AnyAsync(x => x.MetricType == "agent_offline" && x.ForDurationSeconds == 0));
+    }
+
+    private sealed class NullHubContext : IHubContext<NetOps.Server.Hubs.NetOpsHub>
+    {
+        public IHubClients Clients => new NullClients();
+        public IGroupManager Groups => throw new NotImplementedException();
+        private sealed class NullClients : IHubClients, IClientProxy
+        {
+            public IClientProxy All => this;
+            public IClientProxy AllExcept(IReadOnlyList<string> excludedConnectionIds) => this;
+            public IClientProxy Client(string connectionId) => this;
+            public IClientProxy Clients(IReadOnlyList<string> connectionIds) => this;
+            public IClientProxy Group(string groupName) => this;
+            public IClientProxy GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => this;
+            public IClientProxy Groups(IReadOnlyList<string> groupNames) => this;
+            public IClientProxy User(string userId) => this;
+            public IClientProxy Users(IReadOnlyList<string> userIds) => this;
+            public Task SendCoreAsync(string method, object?[] args, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        }
     }
 }

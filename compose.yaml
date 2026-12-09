@@ -85,6 +85,9 @@ services:
       ConnectionStrings__rabbitmq: "rabbitmq://${RABBITMQ_USER:?Set RABBITMQ_USER in .env}:${RABBITMQ_PASS:?Set RABBITMQ_PASS in .env}@rabbitmq:5672"
       ConnectionStrings__netopsdb: "Host=postgres;Port=5432;Database=netops;Username=${NETOPS_DB_USER:-netops};Password=${NETOPS_DB_PASSWORD:?Set NETOPS_DB_PASSWORD in .env}"
       Database__AutoMigrate: "true"
+      Alerting__Telegram__BotToken: "${ALERT_TELEGRAM_BOT_TOKEN:-}"
+      Alerting__Telegram__ChatId: "${ALERT_TELEGRAM_CHAT_ID:-}"
+      Alerting__Discord__WebhookUrl: "${ALERT_DISCORD_WEBHOOK_URL:-}"
       Prometheus__BaseUrl: "http://prometheus:9090"
       Keycloak__realm: netops
       # Dò trong .env đấy (học IT007 là bt)

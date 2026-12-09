@@ -28,11 +28,14 @@ public class AgentConnectionManager
 {
     private readonly ConcurrentDictionary<string, AgentConnection> _connections = new();
     private readonly ConcurrentDictionary<string, RegisterAgentRequest> _knownAgents = new();
+    private readonly ConcurrentDictionary<string, DateTime> _lastSeenUtc = new();
     private readonly ILogger<AgentConnectionManager> _logger;
+    private readonly TimeProvider _time;
 
-    public AgentConnectionManager(ILogger<AgentConnectionManager> logger)
+    public AgentConnectionManager(ILogger<AgentConnectionManager> logger, TimeProvider? timeProvider = null)
     {
         _logger = logger;
+        _time = timeProvider ?? TimeProvider.System;
     }
 
     /// <summary>
@@ -40,15 +43,18 @@ public class AgentConnectionManager
     /// </summary>
     public AgentConnection Register(string connectionId, RegisterAgentRequest info)
     {
+        var utcNow = _time.GetUtcNow().UtcDateTime;
         var connection = new AgentConnection
         {
             AgentId = info.AgentId,
             ConnectionId = connectionId,
-            Info = info
+            Info = info,
+            LastHeartbeatUtc = utcNow
         };
 
         _connections[info.AgentId] = connection;
         _knownAgents[info.AgentId] = info;
+        _lastSeenUtc[info.AgentId] = utcNow;
 
         _logger.LogInformation("Agent {AgentId} ({Hostname} - {IpAddress}) da dang ky phien {ConnectionId}.",
             info.AgentId, info.Hostname, info.IpAddress, connectionId);
@@ -66,11 +72,15 @@ public class AgentConnectionManager
             return false;
         }
 
-        return _connections.TryUpdate(agentId, connection with
+        var utcNow = _time.GetUtcNow().UtcDateTime;
+        var updated = _connections.TryUpdate(agentId, connection with
         {
-            LastHeartbeatUtc = DateTime.UtcNow,
+            LastHeartbeatUtc = utcNow,
             LatestHeartbeat = heartbeat
         }, connection);
+
+        if (updated) _lastSeenUtc[agentId] = utcNow;
+        return updated;
     }
 
     /// <summary>
@@ -100,6 +110,9 @@ public class AgentConnectionManager
     {
         return _connections.TryGetValue(agentId, out connection);
     }
+
+    public bool TryGetLastSeenUtc(string agentId, out DateTime lastSeenUtc) =>
+        _lastSeenUtc.TryGetValue(agentId, out lastSeenUtc);
 
     /// <summary>
     /// Nạp danh sách Agent đã lưu từ PostgreSQL khi Server khởi động mà không ghi đè phiên đang kết nối.
