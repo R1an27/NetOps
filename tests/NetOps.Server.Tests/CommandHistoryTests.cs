@@ -51,7 +51,7 @@ public class CommandHistoryTests
         {
             var running = await dbBeforeComplete.CommandExecutions.SingleAsync(x => x.CommandId == "cmd-ok");
             Assert.Equal("Running", running.Status);
-            Assert.Equal("  hostname  ".Trim(), running.CommandText);
+            Assert.Equal("  hostname  ", running.CommandText);
             Assert.Equal("hostname", running.NormalizedCommand);
             Assert.Equal(string.Empty, running.OutputText);
             Assert.Equal(0, running.OutputBytes);

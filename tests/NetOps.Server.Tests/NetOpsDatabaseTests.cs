@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -268,9 +270,14 @@ public class NetOpsDatabaseTests
             return;
 
         var options = new DbContextOptionsBuilder<NetOpsDbContext>()
-            .UseNpgsql(pgConn, n => n.MigrationsAssembly(typeof(NetOpsDbContext).Assembly.FullName))
+            .UseNpgsql(pgConn, n =>
+            {
+                n.MigrationsAssembly(typeof(NetOpsDbContext).Assembly.FullName);
+                n.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(5), errorCodesToAdd: null);
+            })
             .Options;
 
+        var pgFactory = new TestDbContextFactory(options);
         var agentId = $"pg-it-{Guid.NewGuid():N}";
         var now = DateTime.UtcNow;
         var ruleId = Guid.NewGuid();
@@ -281,7 +288,22 @@ public class NetOpsDatabaseTests
         await using (var db = new NetOpsDbContext(options))
         {
             await db.Database.MigrateAsync();
+        }
 
+        using var pgNotifier = new AlertNotificationService(
+            new NullHubContext(),
+            Microsoft.Extensions.Options.Options.Create(new AlertingOptions()),
+            NullLogger<AlertNotificationService>.Instance);
+        var monitor = new AlertMonitorService(
+            new AgentConnectionManager(NullLogger<AgentConnectionManager>.Instance),
+            pgNotifier,
+            Microsoft.Extensions.Options.Options.Create(new AlertingOptions { SeedDefaultRules = true }),
+            NullLogger<AlertMonitorService>.Instance,
+            pgFactory);
+        await monitor.EnsureDefaultRulesAsync();
+
+        await using (var db = new NetOpsDbContext(options))
+        {
             var tableNames = await db.Database
                 .SqlQueryRaw<string>(
                     "SELECT table_name AS \"Value\" FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")
@@ -392,14 +414,15 @@ public class NetOpsDatabaseTests
         }
 
         await using var readDb = new NetOpsDbContext(options);
+        Assert.True(await readDb.AlertRules.AnyAsync(x => x.MetricType == "agent_offline" && x.ForDurationSeconds == 0));
+
         var loadedCmd = await readDb.CommandExecutions.Include(x => x.CleanupProposal).SingleAsync(x => x.CommandId == cmdId);
         Assert.Equal(proposalId, loadedCmd.CleanupProposal!.Id);
         Assert.Contains("/tmp", loadedCmd.CleanupProposal.DryRunTargetsJson);
 
-        // Kiểm thử nghiệp vụ CK04 & CK06 trực tiếp trên PostgreSQL 16 (ExecuteUpdateAsync, transaction, UTF-8 128KB, jsonb).
-        var pgFactory = new TestDbContextFactory(options);
+        // Kiểm thử nghiệp vụ CK04 & CK06 trực tiếp trên PostgreSQL 16 (ExecuteUpdateAsync, transaction + retry strategy, UTF-8 128KB, HTTP API).
         var cmdSvc = new CommandHistoryService(pgFactory);
-        var opUser = TestInfrastructure.CreatePrincipal("pg-op", "pg-operator", "NetOpsOperator");
+        var opUser = TestInfrastructure.CreatePrincipal("u1", "pg-operator", "NetOpsOperator");
         var pgCmdId = $"pg-ck04-{Guid.NewGuid():N}";
         await cmdSvc.RecordSubmittedAsync(pgCmdId, agentId, "pg-conn", "df -h", 60, opUser, "NetOpsOperator", null, null);
         await cmdSvc.MarkDispatchedAsync(pgCmdId);
@@ -411,18 +434,31 @@ public class NetOpsDatabaseTests
         Assert.True(loadedPgCmd.IsOutputTruncated);
         Assert.InRange(loadedPgCmd.OutputBytes, 1, CommandHistoryService.MaxOutputBytes);
 
-        using var pgNotifier = new AlertNotificationService(
-            new NullHubContext(),
-            Microsoft.Extensions.Options.Options.Create(new AlertingOptions()),
-            NullLogger<AlertNotificationService>.Instance);
-        var monitor = new AlertMonitorService(
-            new AgentConnectionManager(NullLogger<AgentConnectionManager>.Instance),
-            pgNotifier,
-            Microsoft.Extensions.Options.Options.Create(new AlertingOptions { SeedDefaultRules = true }),
-            NullLogger<AlertMonitorService>.Instance,
-            pgFactory);
-        await monitor.EnsureDefaultRulesAsync();
-        Assert.True(await readDb.AlertRules.AnyAsync(x => x.MetricType == "agent_offline" && x.ForDurationSeconds == 0));
+        using var apiServer = new NetOpsApiTestServer(pgFactory);
+        using var opClient = apiServer.CreateAuthenticatedClient("u1", "pg-operator", "NetOpsOperator");
+        using var adminClient = apiServer.CreateAuthenticatedClient("pg-admin", "pg-admin", "NetOpsAdmin");
+
+        var pgTop = await opClient.GetFromJsonAsync<List<TopCommandDto>>("/api/commands/top?os=Linux");
+        Assert.Contains(pgTop!, t => t.NormalizedCommand == "df -h");
+
+        var pgAuto = await opClient.GetFromJsonAsync<List<CommandSuggestionDto>>("/api/commands/autocomplete?os=Linux&q=df");
+        Assert.Contains(pgAuto!, s => s.NormalizedCommand == "df -h");
+
+        var createRuleResp = await adminClient.PostAsJsonAsync("/api/alerts/rules", new UpsertAlertRuleRequest
+        {
+            Name = "PG Zero Duration Offline", AgentId = agentId, MetricType = "agent_offline",
+            Operator = "GreaterThan", ThresholdValue = 30, ForDurationSeconds = 0, Severity = "Critical",
+            NotifyDesktop = true, NotifyExternal = false, IsEnabled = false
+        });
+        Assert.Equal(HttpStatusCode.Created, createRuleResp.StatusCode);
+        var createdRule = await createRuleResp.Content.ReadFromJsonAsync<AlertRuleDto>();
+        Assert.Equal(0, createdRule!.ForDurationSeconds);
+        Assert.False(createdRule.IsEnabled);
+
+        var ackResp = await adminClient.PostAsync($"/api/alerts/events/{eventId}/acknowledge", null);
+        Assert.Equal(HttpStatusCode.OK, ackResp.StatusCode);
+        var acked = await ackResp.Content.ReadFromJsonAsync<AlertEventDto>();
+        Assert.Equal("Acknowledged", acked!.Status);
     }
 
     private sealed class NullHubContext : IHubContext<NetOps.Server.Hubs.NetOpsHub>

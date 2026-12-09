@@ -228,7 +228,15 @@ public static class AlertEndpoints
                 return Results.Conflict(new { error = "Sự kiện cảnh báo đã ở trạng thái Resolved." });
 
             if (updated > 0)
-                await notifier.NotifyAsync(new AlertNotificationDto("Acknowledged", ev, now), notifyDesktop: true, notifyExternal: false, ct);
+            {
+                var notifyDesktop = ev.RuleId is null || await db.AlertRules.AsNoTracking()
+                    .Where(r => r.Id == ev.RuleId)
+                    .Select(r => r.NotifyDesktop)
+                    .FirstOrDefaultAsync(ct);
+
+                await notifier.NotifyAsync(
+                    new AlertNotificationDto("Acknowledged", ev, now), notifyDesktop, notifyExternal: false, ct);
+            }
 
             return Results.Ok(ev);
         }).WithName("AcknowledgeAlertEvent").RequireAuthorization("RunCommands");

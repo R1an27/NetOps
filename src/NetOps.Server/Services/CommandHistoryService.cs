@@ -93,8 +93,7 @@ public sealed partial class CommandHistoryService(
             if (buf.ExpiresAtUtc < utcNow) _buffers.TryRemove(id, out _);
         }
 
-        var rawCommand = commandText.Trim();
-        if (rawCommand.Length > MaxCommandTextLength) rawCommand = rawCommand[..MaxCommandTextLength];
+        var rawCommand = commandText.Length <= MaxCommandTextLength ? commandText : commandText[..MaxCommandTextLength];
         var normalized = NormalizeCommand(rawCommand);
         var userId = user.GetUserId(fallbackUserId);
 

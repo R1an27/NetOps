@@ -132,7 +132,7 @@ public class NetOpsHub : Hub
             _cache.Remove(cacheKey);
             await _commandHistory.FinishWithErrorAsync(commandId, agentId, "Failed", -1, ex.Message, CancellationToken.None);
             await _commandHistory.RecordAuditOnlyAsync(
-                Context.User, actorRole, "CommandSubmitted", "Agent", agentId,
+                Context.User, actorRole, "CommandQueueFailed", "Agent", agentId,
                 correlationId: commandId, outcome: "Failed", details: new { commandId, error = ex.GetType().Name },
                 fallbackUserId: Context.UserIdentifier);
             _logger.LogError(ex, "Lỗi gửi lệnh {CommandId} vào RabbitMQ.", commandId);
