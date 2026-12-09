@@ -57,5 +57,15 @@ public static class DatabaseServiceExtensions
         var seededCount = manager.SeedKnownAgents(knownAgents);
 
         app.Logger.LogInformation("Đã khôi phục {Count} Agent từ PostgreSQL vào danh bạ.", seededCount);
+
+        var commandHistory = app.Services.GetService<CommandHistoryService>();
+        if (commandHistory is not null)
+        {
+            var recoveredCount = await commandHistory.RecoverInterruptedOnStartupAsync(ct);
+            if (recoveredCount > 0)
+            {
+                app.Logger.LogWarning("Đã đánh dấu Interrupted cho {Count} lệnh còn dở từ phiên Server trước.", recoveredCount);
+            }
+        }
     }
 }

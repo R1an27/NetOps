@@ -13,6 +13,7 @@ public class AgentHubService : Hub
     private readonly IAgentRegistryStore _agentRegistryStore;
     private readonly IHubContext<NetOpsHub> _desktopHubContext;
     private readonly IMemoryCache _commandRoutes;
+    private readonly CommandHistoryService _commandHistory;
     private readonly ILogger<AgentHubService> _logger;
 
     public AgentHubService(
@@ -20,12 +21,14 @@ public class AgentHubService : Hub
         IAgentRegistryStore agentRegistryStore,
         IHubContext<NetOpsHub> desktopHubContext,
         IMemoryCache commandRoutes,
+        CommandHistoryService commandHistory,
         ILogger<AgentHubService> logger)
     {
         _connectionManager = connectionManager;
         _agentRegistryStore = agentRegistryStore;
         _desktopHubContext = desktopHubContext;
         _commandRoutes = commandRoutes;
+        _commandHistory = commandHistory;
         _logger = logger;
     }
 
@@ -102,43 +105,47 @@ public class AgentHubService : Hub
         output.AgentId = agentId;
 
         var cacheKey = $"command:{output.CommandId}";
-        if (!_commandRoutes.TryGetValue<CommandRoute>(cacheKey, out var route)
-            || route is null
-            || string.IsNullOrWhiteSpace(route.DesktopConnectionId))
+        if (_commandRoutes.TryGetValue<CommandRoute>(cacheKey, out var route)
+            && route is not null
+            && !string.IsNullOrWhiteSpace(route.DesktopConnectionId))
         {
-            return;
-        }
+            // Ràng buộc CommandId <-> AgentId: chỉ đúng Agent đã được giao lệnh này mới được gửi output về Desktop.
+            if (route.AgentId != agentId)
+            {
+                throw new HubException("Agent khong duoc phep gui ket qua cho lenh cua Agent khac.");
+            }
 
-        // Ràng buộc CommandId <-> AgentId: chỉ đúng Agent đã được giao lệnh này mới được gửi output về Desktop.
-        if (route.AgentId != agentId)
-        {
-            throw new HubException("Agent khong duoc phep gui ket qua cho lenh cua Agent khac.");
-        }
+            try
+            {
+                await _desktopHubContext.Clients
+                    .Client(route.DesktopConnectionId)
+                    .SendAsync("CommandOutputReceived", output);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Khong gui duoc output lenh {CommandId} toi Desktop.", output.CommandId);
+            }
 
-        try
-        {
-            await _desktopHubContext.Clients
-                .Client(route.DesktopConnectionId)
-                .SendAsync("CommandOutputReceived", output);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Khong gui duoc output lenh {CommandId} toi Desktop.", output.CommandId);
+            if (output.IsCompleted)
+            {
+                _commandRoutes.Remove(cacheKey);
+            }
         }
 
         if (output.IsCompleted)
-        {
-            _commandRoutes.Remove(cacheKey);
-        }
+            await _commandHistory.CompleteFromAgentAsync(output, CancellationToken.None);
+        else
+            _commandHistory.AppendOutputChunk(output.CommandId, agentId, output.OutputLine, output.IsError);
     }
 
-    public override Task OnDisconnectedAsync(Exception? exception)
+    public override async Task OnDisconnectedAsync(Exception? exception)
     {
         if (Context.Items["AgentId"] is string agentId)
         {
             _connectionManager.Unregister(agentId, Context.ConnectionId);
+            await _commandHistory.MarkConnectionDisconnectedAsync(agentId, Context.ConnectionId, CancellationToken.None);
         }
 
-        return base.OnDisconnectedAsync(exception);
+        await base.OnDisconnectedAsync(exception);
     }
 }

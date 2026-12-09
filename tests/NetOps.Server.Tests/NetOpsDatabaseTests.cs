@@ -19,7 +19,7 @@ public class NetOpsDatabaseTests
     [Fact]
     public async Task AllSevenCoreTablesPersistAndLinkCorrectly()
     {
-        await using var sqlite = await CreateSqliteDatabaseAsync();
+        await using var sqlite = await TestInfrastructure.CreateSqliteDatabaseAsync();
         var now = new DateTime(2026, 11, 28, 1, 0, 0, DateTimeKind.Utc);
 
         var ruleId = Guid.NewGuid();
@@ -152,7 +152,7 @@ public class NetOpsDatabaseTests
     [Fact]
     public async Task AgentRegistryStoreUpsertsAndSeedsNewConnectionManager()
     {
-        await using var sqlite = await CreateSqliteDatabaseAsync();
+        await using var sqlite = await TestInfrastructure.CreateSqliteDatabaseAsync();
         var store = new PostgresAgentRegistryStore(sqlite.Factory);
 
         var firstSeen = new DateTime(2026, 11, 28, 1, 0, 0, DateTimeKind.Utc);
@@ -210,7 +210,7 @@ public class NetOpsDatabaseTests
     [Fact]
     public async Task AgentHubRegisterPersistsValidAgentAndRejectsSpoofedId()
     {
-        await using var sqlite = await CreateSqliteDatabaseAsync();
+        await using var sqlite = await TestInfrastructure.CreateSqliteDatabaseAsync();
         using var baseServer = new AgentTestServer();
         using var factory = baseServer.WithWebHostBuilder(builder =>
         {
@@ -395,31 +395,5 @@ public class NetOpsDatabaseTests
         var loadedCmd = await readDb.CommandExecutions.Include(x => x.CleanupProposal).SingleAsync(x => x.CommandId == cmdId);
         Assert.Equal(proposalId, loadedCmd.CleanupProposal!.Id);
         Assert.Contains("/tmp", loadedCmd.CleanupProposal.DryRunTargetsJson);
-    }
-
-    private static async Task<SqliteHarness> CreateSqliteDatabaseAsync()
-    {
-        var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        var options = new DbContextOptionsBuilder<NetOpsDbContext>()
-            .UseSqlite(connection)
-            .Options;
-
-        var factory = new TestDbContextFactory(options);
-        await using var db = factory.CreateDbContext();
-        await db.Database.EnsureCreatedAsync();
-
-        return new SqliteHarness(connection, factory);
-    }
-
-    private sealed class TestDbContextFactory(DbContextOptions<NetOpsDbContext> options) : IDbContextFactory<NetOpsDbContext>
-    {
-        public NetOpsDbContext CreateDbContext() => new(options);
-    }
-
-    private sealed class SqliteHarness(SqliteConnection connection, IDbContextFactory<NetOpsDbContext> factory) : IAsyncDisposable
-    {
-        public IDbContextFactory<NetOpsDbContext> Factory { get; } = factory;
-        public ValueTask DisposeAsync() => connection.DisposeAsync();
     }
 }

@@ -19,7 +19,7 @@ public sealed record AgentConnection
 // Lưu cả 2 giá trị (DesktopConnectionId + AgentId) để khi Agent trả output về:
 //   1. Biết chính xác phải gửi kết quả về phiên Desktop nào (DesktopConnectionId).
 //   2. Kiểm tra đúng Agent được giao lệnh mới được gửi output, chặn Agent khác giả mạo kết quả (AgentId).
-public sealed record CommandRoute(string DesktopConnectionId, string AgentId);
+public sealed record CommandRoute(string DesktopConnectionId, string AgentId, string RequestedByUserId = "");
 
 /// <summary>
 /// Quản lý danh sách kết nối active và danh bạ các Agent đã biết trong bộ nhớ.

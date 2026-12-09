@@ -2,6 +2,7 @@ using MassTransit;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Caching.Memory;
+using NetOps.Server.Data;
 using NetOps.Server.Services;
 using NetOps.Shared;
 using NetOps.Shared.Messages;
@@ -16,6 +17,8 @@ public class NetOpsHub : Hub
     private readonly IHubContext<AgentHubService> _agentHubContext;
     private readonly ISendEndpointProvider _sendEndpointProvider;
     private readonly IMemoryCache _cache;
+    private readonly CommandHistoryService _commandHistory;
+    private readonly IAuthorizationService _auth;
     private readonly ILogger<NetOpsHub> _logger;
 
     public NetOpsHub(
@@ -23,12 +26,16 @@ public class NetOpsHub : Hub
         IHubContext<AgentHubService> agentHubContext,
         ISendEndpointProvider sendEndpointProvider,
         IMemoryCache cache,
+        CommandHistoryService commandHistory,
+        IAuthorizationService auth,
         ILogger<NetOpsHub> logger)
     {
         _connections = connections;
         _agentHubContext = agentHubContext;
         _sendEndpointProvider = sendEndpointProvider;
         _cache = cache;
+        _commandHistory = commandHistory;
+        _auth = auth;
         _logger = logger;
     }
 
@@ -82,7 +89,21 @@ public class NetOpsHub : Hub
         //   - Đảm bảo tự dọn sạch RAM nếu Agent sập nguồn/mất mạng giữa chừng mà không kịp gửi gói IsCompleted = true.
         var commandId = Guid.NewGuid().ToString("N");
         var cacheKey = $"command:{commandId}";
-        _cache.Set(cacheKey, new CommandRoute(Context.ConnectionId, agentId), TimeSpan.FromSeconds(request.TimeoutSeconds + 60));
+        var userId = Context.User.GetUserId(Context.UserIdentifier);
+        var actorRole = await _auth.ResolvePrimaryRoleAsync(Context.User);
+        _cache.Set(cacheKey, new CommandRoute(Context.ConnectionId, agentId, userId), TimeSpan.FromSeconds(request.TimeoutSeconds + 60));
+
+        await _commandHistory.RecordSubmittedAsync(
+            commandId,
+            agentId,
+            connection.ConnectionId,
+            request.CommandText,
+            request.TimeoutSeconds,
+            Context.User,
+            actorRole,
+            Context.UserIdentifier,
+            connection.Info,
+            Context.ConnectionAborted);
 
         var message = new RunCommandMessage
         {
@@ -100,11 +121,17 @@ public class NetOpsHub : Hub
         catch (OperationCanceledException) when (Context.ConnectionAborted.IsCancellationRequested)
         {
             _cache.Remove(cacheKey);
+            await _commandHistory.FinishWithErrorAsync(commandId, agentId, "Cancelled", -2, "Kết nối Desktop đã hủy khi gửi lệnh.", CancellationToken.None);
             throw;
         }
         catch (Exception ex)
         {
             _cache.Remove(cacheKey);
+            await _commandHistory.FinishWithErrorAsync(commandId, agentId, "Failed", -1, ex.Message, CancellationToken.None);
+            await _commandHistory.RecordAuditOnlyAsync(
+                Context.User, actorRole, "CommandSubmitted", "Agent", agentId,
+                correlationId: commandId, outcome: "Failed", details: new { commandId, error = ex.GetType().Name },
+                fallbackUserId: Context.UserIdentifier);
             _logger.LogError(ex, "Lỗi gửi lệnh {CommandId} vào RabbitMQ.", commandId);
             throw new HubException("Không xác nhận được việc gửi lệnh vào hàng đợi.");
         }
@@ -133,6 +160,14 @@ public class NetOpsHub : Hub
         if (!string.Equals(route.AgentId, trimmedAgentId, StringComparison.Ordinal))
             throw new HubException("CommandId không khớp với Agent được chỉ định.");
 
+        var userId = Context.User.GetUserId(Context.UserIdentifier);
+        if (!await _auth.IsAdminAsync(Context.User)
+            && !string.IsNullOrEmpty(route.RequestedByUserId)
+            && !string.Equals(route.RequestedByUserId, userId, StringComparison.Ordinal))
+        {
+            throw new HubException("Bạn không có quyền dừng lệnh của người dùng khác.");
+        }
+
         if (!_connections.TryGetConnection(trimmedAgentId, out var connection) || connection is null)
             throw new HubException("Agent hiện không còn trực tuyến.");
 
@@ -146,5 +181,11 @@ public class NetOpsHub : Hub
                 CommandId = trimmedCommandId,
                 Reason = "Quản trị viên đã bấm nút Stop dừng khẩn cấp."
             }, Context.ConnectionAborted);
+
+        _commandHistory.MarkStopRequested(trimmedCommandId);
+        var actorRole = await _auth.ResolvePrimaryRoleAsync(Context.User);
+        await _commandHistory.RecordAuditOnlyAsync(
+            Context.User, actorRole, "CommandStopRequested", "Command", trimmedCommandId,
+            correlationId: trimmedCommandId, details: new { agentId = trimmedAgentId }, fallbackUserId: Context.UserIdentifier);
     }
 }
