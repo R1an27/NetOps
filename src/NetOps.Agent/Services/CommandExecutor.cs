@@ -93,6 +93,8 @@ namespace NetOps.Agent.Services
             }
 
             using var process = new Process { StartInfo = psi };
+            Task? readOutTask = null;
+            Task? readErrTask = null;
 
             try
             {
@@ -100,8 +102,8 @@ namespace NetOps.Agent.Services
                 _logger.LogInformation("Bắt đầu chạy lệnh {CommandId}, PID: {PID}", request.CommandId, process.Id);
 
                 // 3. Đọc Real-time StdOut và StdErr song song
-                var readOutTask = StreamOutputAsync(process.StandardOutput, request.CommandId, agentId, false, sendOutputAsync, token);
-                var readErrTask = StreamOutputAsync(process.StandardError, request.CommandId, agentId, true, sendOutputAsync, token);
+                readOutTask = StreamOutputAsync(process.StandardOutput, request.CommandId, agentId, false, sendOutputAsync, token);
+                readErrTask = StreamOutputAsync(process.StandardError, request.CommandId, agentId, true, sendOutputAsync, token);
 
                 // Đợi Process chạy xong HOẶC bị Timeout / bấm Stop (bị hủy bởi token)
                 await process.WaitForExitAsync(token);
@@ -126,10 +128,24 @@ namespace NetOps.Agent.Services
 
                 // CƠ CHẾ KILL TOÀN BỘ PROCESS TREE (Tránh treo ngầm)
                 // true = Kill cả tiến trình cha lẫn các tiến trình con do nó sinh ra
-                if (!process.HasExited)
+                try
                 {
-                    process.Kill(entireProcessTree: true);
+                    if (!process.HasExited)
+                    {
+                        process.Kill(entireProcessTree: true);
+                    }
                 }
+                catch (InvalidOperationException)
+                {
+                    // Tiến trình vừa tự thoát ngay trước khi gọi Kill
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    // Tiến trình hoặc tiến trình con đang thoát dở
+                }
+
+                await AwaitReaderCleanupAsync(readOutTask);
+                await AwaitReaderCleanupAsync(readErrTask);
 
                 // Nếu bị hủy vì Agent đang tắt thì dừng luôn, không cố gửi mạng lên kết nối đang đóng.
                 if (!shutdownToken.IsCancellationRequested)
@@ -158,6 +174,26 @@ namespace NetOps.Agent.Services
                         _cancelledByStopButton = false;
                     }
                 }
+            }
+        }
+
+        private static async Task AwaitReaderCleanupAsync(Task? readerTask)
+        {
+            if (readerTask is null)
+                return;
+
+            try
+            {
+                await readerTask;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            catch (IOException)
+            {
             }
         }
 

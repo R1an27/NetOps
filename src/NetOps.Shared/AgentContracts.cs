@@ -33,8 +33,9 @@ public sealed class CommandRequest
     public string CommandText { get; set; } = "";
     public int TimeoutSeconds { get; set; } = 60;
 }
+
 public sealed class CancelCommandRequest
 {
     public string CommandId { get; set; } = "";
-    public string Reason { get; set; } = "L?nh ?� b? d?ng kh?n c?p b?i qu?n tr? vi�n.";
+    public string Reason { get; set; } = "Lệnh đã bị dừng khẩn cấp bởi quản trị viên.";
 }

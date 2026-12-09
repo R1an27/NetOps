@@ -149,14 +149,36 @@ public partial class Form1 : AntdUI.Window
         {
             var pos = sendTable.GetPositionFromControl(btnSend);
             var rowSpan = sendTable.GetRowSpan(btnSend);
-            btnStop.Dock = DockStyle.Fill;
-            btnStop.Margin = new Padding(8, btnSend.Margin.Top, btnSend.Margin.Right, btnSend.Margin.Bottom);
+            var colSpan = sendTable.GetColumnSpan(btnSend);
 
-            sendTable.ColumnCount += 1;
-            sendTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92F));
-            sendTable.Controls.Add(btnStop, sendTable.ColumnCount - 1, pos.Row);
+            var sendActionsLayout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                Margin = btnSend.Margin,
+                BackColor = sendTable.BackColor,
+                ColumnCount = 2,
+                RowCount = 1
+            };
+            sendActionsLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            sendActionsLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92F));
+            sendActionsLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            sendTable.Controls.Remove(btnSend);
+            btnSend.Dock = DockStyle.Fill;
+            btnSend.Margin = new Padding(0);
+
+            btnStop.Dock = DockStyle.Fill;
+            btnStop.Margin = new Padding(8, 0, 0, 0);
+            btnStop.TabIndex = btnSend.TabIndex + 1;
+
+            sendActionsLayout.Controls.Add(btnSend, 0, 0);
+            sendActionsLayout.Controls.Add(btnStop, 1, 0);
+
+            sendTable.Controls.Add(sendActionsLayout, pos.Column, pos.Row);
             if (rowSpan > 1)
-                sendTable.SetRowSpan(btnStop, rowSpan);
+                sendTable.SetRowSpan(sendActionsLayout, rowSpan);
+            if (colSpan > 1)
+                sendTable.SetColumnSpan(sendActionsLayout, colSpan);
         }
         else if (btnSend.Parent is FlowLayoutPanel flowPanel)
         {
@@ -226,9 +248,10 @@ public partial class Form1 : AntdUI.Window
                     {
                         _activeCommandId = null;
                         _activeAgentId = null;
+                        _stoppingCommand = false;
+                        btnStop.Loading = false;
                     }
                 }
-                _stoppingCommand = false;
                 UpdateStopButtonState();
 
                 if (txtResult.Text.Length == 0)
@@ -514,6 +537,7 @@ public partial class Form1 : AntdUI.Window
         _activeAgentId = null;
         _activeCommandId = null;
         _stoppingCommand = false;
+        btnStop.Loading = false;
         _completedCommandIds.Clear();
         UpdateStopButtonState();
 
@@ -556,6 +580,7 @@ public partial class Form1 : AntdUI.Window
             _activeAgentId = null;
             _activeCommandId = null;
             _stoppingCommand = false;
+            btnStop.Loading = false;
 
             if (string.IsNullOrEmpty(_accessToken))
             {
@@ -812,14 +837,24 @@ public partial class Form1 : AntdUI.Window
 
             SetStatus("Stop request timed out.", true);
         }
+        catch (Microsoft.AspNetCore.SignalR.HubException ex)
+        {
+            if (IsDisposed)
+                return;
+
+            // Nếu Server báo lệnh đã kết thúc hoặc Agent offline, chỉ dọn trạng thái khi vẫn là lệnh vừa bấm Stop
+            if (string.Equals(_activeCommandId, commandId, StringComparison.Ordinal))
+            {
+                _activeAgentId = null;
+                _activeCommandId = null;
+            }
+            SetStatus($"Stop failed: {ex.Message}", true);
+        }
         catch (Exception ex)
         {
             if (IsDisposed)
                 return;
 
-            // Nếu Server báo lệnh đã kết thúc rồi thì dọn trạng thái nút Stop
-            _activeAgentId = null;
-            _activeCommandId = null;
             SetStatus($"Stop failed: {ex.Message}", true);
         }
         finally
