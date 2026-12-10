@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text;
 using NetOps.Shared;
 
 namespace NetOps.Server.Services;
@@ -13,13 +14,89 @@ public sealed record AgentConnection
     public required RegisterAgentRequest Info { get; init; }
     public DateTime LastHeartbeatUtc { get; init; } = DateTime.UtcNow;
     public HeartbeatMessage? LatestHeartbeat { get; init; }
+    public ConcurrentDictionary<string, byte> ActiveCommandIds { get; } = new(StringComparer.Ordinal);
 }
 
-// Thông tin định tuyến cho 1 lệnh đang chạy, lưu trong RAM (IMemoryCache) theo key "command:<CommandId>".
-// Lưu cả 2 giá trị (DesktopConnectionId + AgentId) để khi Agent trả output về:
-//   1. Biết chính xác phải gửi kết quả về phiên Desktop nào (DesktopConnectionId).
-//   2. Kiểm tra đúng Agent được giao lệnh mới được gửi output, chặn Agent khác giả mạo kết quả (AgentId).
-public sealed record CommandRoute(string DesktopConnectionId, string AgentId);
+/// <summary>
+/// Định tuyến lệnh và buffer output tối đa 128 KB UTF-8 trong IMemoryCache theo key "command:&lt;CommandId&gt;".
+/// </summary>
+public sealed class CommandRoute(string desktopConnectionId, string agentId, string requestedByUserId = "")
+{
+    private readonly object _sync = new();
+    private readonly StringBuilder _stdout = new();
+    private readonly StringBuilder _stderr = new();
+    private int _totalBytes;
+    private bool _isTruncated;
+    private bool _stopRequested;
+    private int _timeoutClosed;
+    private CancellationTokenSource? _expiryCts;
+
+    public string DesktopConnectionId { get; } = desktopConnectionId;
+    public string AgentId { get; } = agentId;
+    public string RequestedByUserId { get; } = requestedByUserId;
+
+    public void ArmTimeout(TimeSpan ttl, Action onExpired)
+    {
+        var cts = new CancellationTokenSource(ttl);
+        Interlocked.Exchange(ref _expiryCts, cts)?.Dispose();
+        cts.Token.Register(() =>
+        {
+            Interlocked.CompareExchange(ref _expiryCts, null, cts)?.Dispose();
+            if (Interlocked.Exchange(ref _timeoutClosed, 1) == 0)
+                onExpired();
+        });
+    }
+
+    public void CancelTimeout()
+    {
+        Interlocked.Exchange(ref _timeoutClosed, 1);
+        Interlocked.Exchange(ref _expiryCts, null)?.Dispose();
+    }
+
+    public void AppendOutput(string? line, bool isError)
+    {
+        if (string.IsNullOrEmpty(line)) return;
+        lock (_sync) AppendLocked(line, isError);
+    }
+
+    public void MarkStopRequested()
+    {
+        lock (_sync) _stopRequested = true;
+    }
+
+    public (string Stdout, string Stderr, int TotalBytes, bool IsTruncated, bool StopRequested) Drain(
+        string? finalLine = null, bool isError = false)
+    {
+        lock (_sync)
+        {
+            if (!string.IsNullOrEmpty(finalLine)) AppendLocked(finalLine, isError);
+            var result = (_stdout.ToString(), _stderr.ToString(), _totalBytes, _isTruncated, _stopRequested);
+            _stdout.Clear();
+            _stderr.Clear();
+            return result;
+        }
+    }
+
+    private void AppendLocked(string line, bool isError)
+    {
+        var remaining = CommandHistoryService.MaxOutputBytes - _totalBytes;
+        if (remaining <= 0)
+        {
+            _isTruncated = true;
+            return;
+        }
+
+        var normalized = line.EndsWith('\n') ? line : line + "\n";
+        var fitting = CommandHistoryService.TruncateUtf8(normalized, remaining, out var addedBytes, out var wasTruncated);
+        if (addedBytes > 0)
+        {
+            (isError ? _stderr : _stdout).Append(fitting);
+            _totalBytes += addedBytes;
+        }
+
+        if (wasTruncated) _isTruncated = true;
+    }
+}
 
 /// <summary>
 /// Quản lý danh sách kết nối active và danh bạ các Agent đã biết trong bộ nhớ.
