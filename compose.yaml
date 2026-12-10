@@ -66,7 +66,22 @@ services:
       - "127.0.0.1:9090:9090"
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
       - prometheus_data:/prometheus
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+    volumes:
+      - ./infra/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    secrets:
+      - alertmanager_webhook_secret
+    depends_on:
+      - netops-server
 
   netops-server:
     # Kiếm Dockerfile ở . để build
@@ -85,6 +100,7 @@ services:
       ConnectionStrings__rabbitmq: "rabbitmq://${RABBITMQ_USER:?Set RABBITMQ_USER in .env}:${RABBITMQ_PASS:?Set RABBITMQ_PASS in .env}@rabbitmq:5672"
       ConnectionStrings__netopsdb: "Host=postgres;Port=5432;Database=netops;Username=${NETOPS_DB_USER:-netops};Password=${NETOPS_DB_PASSWORD:?Set NETOPS_DB_PASSWORD in .env}"
       Database__AutoMigrate: "true"
+      Alerting__WebhookSecret: "${ALERTMANAGER_WEBHOOK_SECRET:-}"
       Prometheus__BaseUrl: "http://prometheus:9090"
       Keycloak__realm: netops
       # Dò trong .env đấy (học IT007 là bt)
@@ -106,3 +122,8 @@ volumes:
   postgres_data:
   rabbitmq_data:
   prometheus_data:
+  alertmanager_data:
+
+secrets:
+  alertmanager_webhook_secret:
+    file: ./infra/alertmanager/secrets/webhook.secret

@@ -1,0 +1,47 @@
+groups:
+  - name: netops-alerts
+    interval: 10s
+    rules:
+      - alert: HighCpuUsage
+        expr: system_cpu_utilization_percent > 85 and on(host_id) netops_agent_last_heartbeat_age_seconds <= 30
+        for: 30s
+        labels:
+          severity: Warning
+          metric_type: cpu_percent
+          threshold: "85"
+        annotations:
+          summary: "CPU trên {{ $labels.host_id }} đạt {{ $value | printf \"%.1f\" }}% (> 85%)"
+          value: "{{ $value | printf \"%.1f\" }}"
+
+      - alert: HighRamUsage
+        expr: (system_memory_used_bytes / (system_memory_total_bytes > 0)) * 100 > 85 and on(host_id) netops_agent_last_heartbeat_age_seconds <= 30
+        for: 30s
+        labels:
+          severity: Warning
+          metric_type: memory_percent
+          threshold: "85"
+        annotations:
+          summary: "RAM trên {{ $labels.host_id }} đạt {{ $value | printf \"%.1f\" }}% (> 85%)"
+          value: "{{ $value | printf \"%.1f\" }}"
+
+      - alert: LowDiskSpace
+        expr: (system_disk_free_bytes / 1073741824) < 10 and on(host_id) netops_agent_last_heartbeat_age_seconds <= 30
+        for: 60s
+        labels:
+          severity: Critical
+          metric_type: disk_free_gb
+          threshold: "10"
+        annotations:
+          summary: "Disk trống trên {{ $labels.host_id }} còn {{ $value | printf \"%.2f\" }} GB (< 10 GB)"
+          value: "{{ $value | printf \"%.2f\" }}"
+
+      - alert: AgentOffline
+        expr: netops_agent_last_heartbeat_age_seconds > 30
+        for: 0s
+        labels:
+          severity: Critical
+          metric_type: agent_offline
+          threshold: "30"
+        annotations:
+          summary: "Agent {{ $labels.host_id }} mất kết nối {{ $value | printf \"%.0f\" }}s (> 30s)"
+          value: "{{ $value | printf \"%.1f\" }}"
