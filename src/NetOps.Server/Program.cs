@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 // Namespace này chứa các hàm của thư viện vừa cài ở [5.1], gồm AddKeycloakAuthorization() và RequireRealmRoles().
 using Keycloak.AuthServices.Authorization;
 using NetOps.Server.Data;
+using NetOps.Server.Endpoints;
 using NetOps.Server.Extensions;
 // Thêm vào để đăng kí SignalIR
 using NetOps.Server.Hubs;
@@ -73,6 +74,11 @@ builder.Services.AddAuthorization(options =>
             "NetOpsOperator",
             "NetOpsViewer");
     });
+
+    options.AddPolicy("AdminOnly", policy =>
+    {
+        policy.RequireRealmRoles("NetOpsAdmin");
+    });
 });
 
 // Đăng ký bộ nhớ dùng chung để các service trên server có thể nhận qua constructor
@@ -80,6 +86,7 @@ builder.Services.AddMemoryCache();
 
 // Đăng ký PostgreSQL DbContext, health check và cổng lưu danh bạ Agent (bỏ qua nếu chạy offline không có netopsdb)
 builder.Services.AddNetOpsDatabase(builder.Configuration);
+builder.Services.AddSingleton<CommandHistoryService>();
 
 // Tạo và quản lý đối tượng AgentConnectionManager
 // ASP.NET core sẽ lo việc lấy đối tượng có tên là logger
@@ -424,6 +431,8 @@ app.MapHub<NetOpsHub>("/hubs/netops")
     // Phương thức này thuộc Microsoft ASP.NET Core.
     // https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.builder.authorizationendpointconventionbuilderextensions.requireauthorization?view=aspnetcore-10.0
     .RequireAuthorization();
+
+app.MapCommandHistoryEndpoints();
 
 await app.InitializeNetOpsDatabaseAsync();
 

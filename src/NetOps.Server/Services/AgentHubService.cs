@@ -1,6 +1,5 @@
 using System.Net;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.Extensions.Caching.Memory;
 using NetOps.Server.Data;
 using NetOps.Server.Hubs;
 using NetOps.Shared;
@@ -12,20 +11,20 @@ public class AgentHubService : Hub
     private readonly AgentConnectionManager _connectionManager;
     private readonly IAgentRegistryStore _agentRegistryStore;
     private readonly IHubContext<NetOpsHub> _desktopHubContext;
-    private readonly IMemoryCache _commandRoutes;
+    private readonly CommandHistoryService _commandHistory;
     private readonly ILogger<AgentHubService> _logger;
 
     public AgentHubService(
         AgentConnectionManager connectionManager,
         IAgentRegistryStore agentRegistryStore,
         IHubContext<NetOpsHub> desktopHubContext,
-        IMemoryCache commandRoutes,
+        CommandHistoryService commandHistory,
         ILogger<AgentHubService> logger)
     {
         _connectionManager = connectionManager;
         _agentRegistryStore = agentRegistryStore;
         _desktopHubContext = desktopHubContext;
-        _commandRoutes = commandRoutes;
+        _commandHistory = commandHistory;
         _logger = logger;
     }
 
@@ -49,7 +48,7 @@ public class AgentHubService : Hub
         }
 
         await _agentRegistryStore.UpsertAsync(info, DateTime.UtcNow, Context.ConnectionAborted);
-        _connectionManager.Register(Context.ConnectionId, info);
+        Context.Items["AgentConnection"] = _connectionManager.Register(Context.ConnectionId, info);
         Context.Items["AgentId"] = info.AgentId;
         return new RegisterAgentResponse { Success = true, Message = "Server da nhan dang ky thanh cong!" };
     }
@@ -101,44 +100,48 @@ public class AgentHubService : Hub
 
         output.AgentId = agentId;
 
-        var cacheKey = $"command:{output.CommandId}";
-        if (!_commandRoutes.TryGetValue<CommandRoute>(cacheKey, out var route)
-            || route is null
-            || string.IsNullOrWhiteSpace(route.DesktopConnectionId))
+        if (_commandHistory.TryGetRoute(output.CommandId, out var route) && route is not null)
         {
-            return;
-        }
+            // Ràng buộc CommandId <-> AgentId: chỉ đúng Agent đã được giao lệnh này mới được gửi output về Desktop.
+            if (route.AgentId != agentId)
+            {
+                throw new HubException("Agent khong duoc phep gui ket qua cho lenh cua Agent khac.");
+            }
 
-        // Ràng buộc CommandId <-> AgentId: chỉ đúng Agent đã được giao lệnh này mới được gửi output về Desktop.
-        if (route.AgentId != agentId)
-        {
-            throw new HubException("Agent khong duoc phep gui ket qua cho lenh cua Agent khac.");
-        }
+            if (!string.IsNullOrWhiteSpace(route.DesktopConnectionId))
+            {
+                try
+                {
+                    await _desktopHubContext.Clients
+                        .Client(route.DesktopConnectionId)
+                        .SendAsync("CommandOutputReceived", output);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Khong gui duoc output lenh {CommandId} toi Desktop.", output.CommandId);
+                }
+            }
 
-        try
-        {
-            await _desktopHubContext.Clients
-                .Client(route.DesktopConnectionId)
-                .SendAsync("CommandOutputReceived", output);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Khong gui duoc output lenh {CommandId} toi Desktop.", output.CommandId);
+            if (!output.IsCompleted)
+                route.AppendOutput(output.OutputLine, output.IsError);
         }
 
         if (output.IsCompleted)
         {
-            _commandRoutes.Remove(cacheKey);
+            await _commandHistory.FinishCommandAsync(output.CommandId, agentId, status: null, output.ExitCode,
+                output.OutputLine, output.IsError, CancellationToken.None, route, active);
         }
     }
 
-    public override Task OnDisconnectedAsync(Exception? exception)
+    public override async Task OnDisconnectedAsync(Exception? exception)
     {
         if (Context.Items["AgentId"] is string agentId)
         {
             _connectionManager.Unregister(agentId, Context.ConnectionId);
+            if (Context.Items["AgentConnection"] is AgentConnection conn)
+                await _commandHistory.MarkConnectionDisconnectedAsync(conn, CancellationToken.None);
         }
 
-        return base.OnDisconnectedAsync(exception);
+        await base.OnDisconnectedAsync(exception);
     }
 }

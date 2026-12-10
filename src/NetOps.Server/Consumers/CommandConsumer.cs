@@ -1,6 +1,5 @@
 using MassTransit;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.Extensions.Caching.Memory;
 using NetOps.Server.Hubs;
 using NetOps.Server.Services;
 using NetOps.Shared;
@@ -24,7 +23,7 @@ public class CommandConsumer(
     AgentConnectionManager connections,
     IHubContext<AgentHubService> agentHub,
     IHubContext<NetOpsHub> desktopHub,
-    IMemoryCache commandRoutes,
+    CommandHistoryService commandHistory,
     ILogger<CommandConsumer> logger) : IConsumer<RunCommandMessage>
 {
     // MassTransit tự động gọi hàm Consume() mỗi khi lấy được 1 RunCommandMessage từ RabbitMQ.
@@ -41,7 +40,8 @@ public class CommandConsumer(
             logger.LogWarning("Agent {AgentId} đang offline, hủy lệnh {CommandId}.", msg.AgentId, msg.CommandId);
 
             // Báo lỗi ngay về màn hình Desktop và dọn địa chỉ tạm trong RAM (không im lặng bỏ qua để tránh Desktop treo chờ mãi).
-            await NotifyOfflineAsync(msg, context.CancellationToken);
+            await NotifyTerminalErrorAsync(msg, "AgentOffline",
+                $"[ERROR] Agent {msg.AgentId} đang offline, không thể thực thi lệnh.", context.CancellationToken);
             return;
         }
 
@@ -59,33 +59,28 @@ public class CommandConsumer(
             await agentHub.Clients.Client(conn.ConnectionId)
                 .SendAsync("ReceiveCommand", request, context.CancellationToken);
 
+            await commandHistory.MarkDispatchedAsync(msg.CommandId, context.CancellationToken);
+
             logger.LogInformation("Đã đẩy lệnh {CommandId} xuống Agent {AgentId} (phiên {ConnectionId})",
                 msg.CommandId, msg.AgentId, conn.ConnectionId);
         }
-        // "when (ex is not OperationCanceledException)": chỉ bắt lỗi thật (mạng/SignalR),
-        // không ghi log lỗi nếu Server chỉ đang dừng ứng dụng nên hủy token.
+        // Không ném lại lỗi để tránh MassTransit retry 3 lần gây thực thi trùng lệnh nếu gói đã xuống Agent.
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Lỗi SignalR khi đẩy lệnh {CommandId} xuống Agent {AgentId}", msg.CommandId, msg.AgentId);
-            // Ném lại lỗi để MassTransit biết chưa đẩy được và tự thử lại (retry 3 lần), nếu vẫn hỏng thì đẩy sang error queue.
-            throw;
+            await NotifyTerminalErrorAsync(msg, "Failed",
+                $"[ERROR] Lỗi gửi lệnh xuống Agent {msg.AgentId}: {ex.GetType().Name}", context.CancellationToken);
         }
     }
 
-    // Xử lý khi Agent đã offline trước lúc nhận được lệnh:
-    //   Tra RAM tìm máy Desktop đã gửi lệnh -> xóa ngay mục tạm khỏi RAM -> gửi gói báo lỗi kết thúc về Desktop.
-    private async Task NotifyOfflineAsync(RunCommandMessage msg, CancellationToken ct)
+    private async Task NotifyTerminalErrorAsync(RunCommandMessage msg, string status, string errorMessage, CancellationToken ct)
     {
-        // Key này phải khớp hoàn toàn với key lúc NetOpsHub.SubmitCommand lưu vào RAM.
-        var cacheKey = $"command:{msg.CommandId}";
-        if (!commandRoutes.TryGetValue<CommandRoute>(cacheKey, out var route)
-            || route is null
-            || string.IsNullOrWhiteSpace(route.DesktopConnectionId))
-            return;
+        connections.TryGetConnection(msg.AgentId, out var activeConn);
+        commandHistory.TryGetRoute(msg.CommandId, out var route);
+        await commandHistory.FinishCommandAsync(msg.CommandId, msg.AgentId, status, -1, errorMessage, isError: true, ct, route, activeConn);
 
-        // Xóa ngay địa chỉ định tuyến khỏi RAM trước khi gửi thông báo để tránh rò rỉ bộ nhớ,
-        // kể cả nếu bước gửi mạng bên dưới bị lỗi hoặc bị hủy.
-        commandRoutes.Remove(cacheKey);
+        if (route is null || string.IsNullOrWhiteSpace(route.DesktopConnectionId))
+            return;
 
         try
         {
@@ -96,7 +91,7 @@ public class CommandConsumer(
             {
                 AgentId = msg.AgentId,
                 CommandId = msg.CommandId,
-                OutputLine = $"[ERROR] Agent {msg.AgentId} đang offline, không thể thực thi lệnh.",
+                OutputLine = errorMessage,
                 IsError = true,
                 IsCompleted = true,
                 ExitCode = -1
@@ -105,7 +100,7 @@ public class CommandConsumer(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Nếu Desktop cũng đã đóng cửa sổ/mất mạng thì chỉ ghi cảnh báo, không ném lỗi làm RabbitMQ retry vô ích.
-            logger.LogWarning(ex, "Không gửi được thông báo offline cho lệnh {CommandId}.", msg.CommandId);
+            logger.LogWarning(ex, "Không gửi được thông báo lỗi cho lệnh {CommandId}.", msg.CommandId);
         }
     }
 }

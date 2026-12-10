@@ -1,8 +1,10 @@
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -19,7 +21,7 @@ public class NetOpsDatabaseTests
     [Fact]
     public async Task AllSevenCoreTablesPersistAndLinkCorrectly()
     {
-        await using var sqlite = await CreateSqliteDatabaseAsync();
+        await using var sqlite = await TestInfrastructure.CreateSqliteDatabaseAsync();
         var now = new DateTime(2026, 11, 28, 1, 0, 0, DateTimeKind.Utc);
 
         var ruleId = Guid.NewGuid();
@@ -152,7 +154,7 @@ public class NetOpsDatabaseTests
     [Fact]
     public async Task AgentRegistryStoreUpsertsAndSeedsNewConnectionManager()
     {
-        await using var sqlite = await CreateSqliteDatabaseAsync();
+        await using var sqlite = await TestInfrastructure.CreateSqliteDatabaseAsync();
         var store = new PostgresAgentRegistryStore(sqlite.Factory);
 
         var firstSeen = new DateTime(2026, 11, 28, 1, 0, 0, DateTimeKind.Utc);
@@ -210,7 +212,7 @@ public class NetOpsDatabaseTests
     [Fact]
     public async Task AgentHubRegisterPersistsValidAgentAndRejectsSpoofedId()
     {
-        await using var sqlite = await CreateSqliteDatabaseAsync();
+        await using var sqlite = await TestInfrastructure.CreateSqliteDatabaseAsync();
         using var baseServer = new AgentTestServer();
         using var factory = baseServer.WithWebHostBuilder(builder =>
         {
@@ -268,8 +270,14 @@ public class NetOpsDatabaseTests
             return;
 
         var options = new DbContextOptionsBuilder<NetOpsDbContext>()
-            .UseNpgsql(pgConn, n => n.MigrationsAssembly(typeof(NetOpsDbContext).Assembly.FullName))
+            .UseNpgsql(pgConn, n =>
+            {
+                n.MigrationsAssembly(typeof(NetOpsDbContext).Assembly.FullName);
+                n.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(5), errorCodesToAdd: null);
+            })
             .Options;
+
+        var pgFactory = new TestDbContextFactory(options);
 
         var agentId = $"pg-it-{Guid.NewGuid():N}";
         var now = DateTime.UtcNow;
@@ -395,31 +403,33 @@ public class NetOpsDatabaseTests
         var loadedCmd = await readDb.CommandExecutions.Include(x => x.CleanupProposal).SingleAsync(x => x.CommandId == cmdId);
         Assert.Equal(proposalId, loadedCmd.CleanupProposal!.Id);
         Assert.Contains("/tmp", loadedCmd.CleanupProposal.DryRunTargetsJson);
-    }
 
-    private static async Task<SqliteHarness> CreateSqliteDatabaseAsync()
-    {
-        var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        var options = new DbContextOptionsBuilder<NetOpsDbContext>()
-            .UseSqlite(connection)
-            .Options;
+        // Kiểm thử CK04 trực tiếp trên PostgreSQL 16 (UTF-8 128 KB, ExecuteUpdateAsync, audit jsonb, Top & Autocomplete API).
+        using var pgCache = new MemoryCache(new MemoryCacheOptions());
+        var cmdSvc = new CommandHistoryService(pgCache, pgFactory);
+        var opUser = TestInfrastructure.CreatePrincipal("u1", "pg-operator", "NetOpsOperator");
+        var pgCmdId = $"pg-ck04-{Guid.NewGuid():N}";
+        var pgRoute = new CommandRoute("pg-desktop", agentId, "u1");
+        pgCache.Set(CommandHistoryService.CacheKey(pgCmdId), pgRoute, TimeSpan.FromMinutes(2));
+        await cmdSvc.RecordSubmittedAsync(
+            pgCmdId, agentId, "df -h", 60, opUser, "NetOpsOperator", null,
+            TestInfrastructure.CreateAgentInfo(agentId, "Ubuntu 24.04"));
+        await cmdSvc.MarkDispatchedAsync(pgCmdId);
+        pgRoute.AppendOutput(string.Concat(Enumerable.Repeat("Tiếng Việt ", 15000)), false);
+        await cmdSvc.FinishCommandAsync(pgCmdId, agentId, status: null, 0, "done", isError: false, route: pgRoute);
 
-        var factory = new TestDbContextFactory(options);
-        await using var db = factory.CreateDbContext();
-        await db.Database.EnsureCreatedAsync();
+        var loadedPgCmd = await readDb.CommandExecutions.SingleAsync(x => x.CommandId == pgCmdId);
+        Assert.Equal("Completed", loadedPgCmd.Status);
+        Assert.True(loadedPgCmd.IsOutputTruncated);
+        Assert.InRange(loadedPgCmd.OutputBytes, 1, CommandHistoryService.MaxOutputBytes);
 
-        return new SqliteHarness(connection, factory);
-    }
+        using var apiServer = new NetOpsApiTestServer(pgFactory);
+        using var opClient = apiServer.CreateAuthenticatedClient("u1", "pg-operator", "NetOpsOperator");
 
-    private sealed class TestDbContextFactory(DbContextOptions<NetOpsDbContext> options) : IDbContextFactory<NetOpsDbContext>
-    {
-        public NetOpsDbContext CreateDbContext() => new(options);
-    }
+        var pgTop = await opClient.GetFromJsonAsync<List<TopCommandDto>>("/api/commands/top?os=Linux");
+        Assert.Contains(pgTop!, t => t.NormalizedCommand == "df -h");
 
-    private sealed class SqliteHarness(SqliteConnection connection, IDbContextFactory<NetOpsDbContext> factory) : IAsyncDisposable
-    {
-        public IDbContextFactory<NetOpsDbContext> Factory { get; } = factory;
-        public ValueTask DisposeAsync() => connection.DisposeAsync();
+        var pgAuto = await opClient.GetFromJsonAsync<List<TopCommandDto>>("/api/commands/autocomplete?os=Linux&q=df");
+        Assert.Contains(pgAuto!, s => s.NormalizedCommand == "df -h");
     }
 }
