@@ -2,6 +2,7 @@ using MassTransit;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using NetOps.Server.Data;
+using NetOps.Server.Endpoints;
 using NetOps.Server.Services;
 using NetOps.Shared;
 using NetOps.Shared.Messages;
@@ -35,16 +36,19 @@ public class NetOpsHub : Hub
         _logger = logger;
     }
 
-    public override Task OnConnectedAsync()
+    public override async Task OnConnectedAsync()
     {
         // Từ chối kết nối chưa xác định được danh tính người dùng từ token.
         if (string.IsNullOrWhiteSpace(Context.UserIdentifier))
         {
             Context.Abort();
-            return Task.CompletedTask;
+            return;
         }
 
-        return base.OnConnectedAsync();
+        if (Context.User is not null && (await _auth.AuthorizeAsync(Context.User, "ReadMetrics")).Succeeded)
+            await Groups.AddToGroupAsync(Context.ConnectionId, AlertEndpoints.DesktopAlertGroup);
+
+        await base.OnConnectedAsync();
     }
 
     // Bắt buộc người gọi phải có ít nhất 1 trong 3 role NetOps (Admin / Operator / Viewer) mới xem được danh sách Agent.

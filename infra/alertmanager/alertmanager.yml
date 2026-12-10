@@ -1,0 +1,19 @@
+global:
+  resolve_timeout: 1m
+
+route:
+  receiver: netops-webhook
+  group_by: ["alertname", "host_id"]
+  group_wait: 5s
+  group_interval: 30s
+  repeat_interval: 5m
+
+receivers:
+  - name: netops-webhook
+    webhook_configs:
+      - url: "http://netops-server:8080/api/alerts/webhook"
+        send_resolved: true
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /run/secrets/alertmanager_webhook_secret

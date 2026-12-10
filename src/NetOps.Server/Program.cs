@@ -433,6 +433,7 @@ app.MapHub<NetOpsHub>("/hubs/netops")
     .RequireAuthorization();
 
 app.MapCommandHistoryEndpoints();
+app.MapAlertEndpoints();
 
 await app.InitializeNetOpsDatabaseAsync();
 

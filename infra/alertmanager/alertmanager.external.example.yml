@@ -1,0 +1,31 @@
+# Mẫu cấu hình Alertmanager bật thêm Telegram & Discord dùng native secret-file.
+# Khi dùng: thay <TELEGRAM_CHAT_ID> rồi mount thêm telegram_bot_token & discord_webhook_url vào /run/secrets/.
+global:
+  resolve_timeout: 1m
+
+route:
+  receiver: netops-all
+  group_by: ["alertname", "host_id"]
+  group_wait: 5s
+  group_interval: 30s
+  repeat_interval: 5m
+
+receivers:
+  - name: netops-all
+    webhook_configs:
+      - url: "http://netops-server:8080/api/alerts/webhook"
+        send_resolved: true
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /run/secrets/alertmanager_webhook_secret
+    telegram_configs:
+      - bot_token_file: /run/secrets/telegram_bot_token
+        chat_id: -1000000000000
+        send_resolved: true
+        parse_mode: ""
+        message: "[NetOps][{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.host_id }}) - {{ range .Alerts }}{{ .Annotations.summary }} {{ end }}"
+    discord_configs:
+      - webhook_url_file: /run/secrets/discord_webhook_url
+        send_resolved: true
+        message: "[NetOps][{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.host_id }}) - {{ range .Alerts }}{{ .Annotations.summary }} {{ end }}"
