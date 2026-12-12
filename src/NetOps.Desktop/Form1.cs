@@ -20,6 +20,8 @@ public partial class Form1 : AntdUI.Window
     // Nếu mỗi lần mở cửa sổ lại new mới mà không giải phóng thì sẽ gây rò rỉ kết nối mạng (socket leak).
     private readonly MetricsApiClient _metricsClient;
 
+    private readonly CommandHistoryApiClient _commandHistoryClient; // [CK05]
+
     // SemaphoreSlim(1, 1) là gì?
     // Hiểu đơn giản: đây là một "ổ khóa" chỉ cho phép tối đa 1 luồng (1 người) đi qua cùng lúc.
     // Vì sao cần ổ khóa này khi làm mới (refresh) token?
@@ -105,6 +107,8 @@ public partial class Form1 : AntdUI.Window
         // Truyền hàm GetValidAccessTokenAsync vào làm "nhà cung cấp token":
         // mỗi lần gọi API Metrics, nó sẽ gọi hàm này để luôn lấy được token CÒN HẠN (tự refresh nếu cần).
         _metricsClient = new MetricsApiClient(ServerBaseUrl, GetValidAccessTokenAsync);
+
+        _commandHistoryClient = new CommandHistoryApiClient(ServerBaseUrl, GetValidAccessTokenAsync); // [CK05]
 
         // Tạo cấu hình kết nối SignalR tới Server (chưa kết nối thật cho tới khi gọi StartAsync()).
         // AccessTokenProvider dùng chung hàm GetValidAccessTokenAsync():
@@ -964,6 +968,8 @@ public partial class Form1 : AntdUI.Window
         base.OnFormClosed(e);
         // Đóng HttpClient bên trong MetricsApiClient, hủy mọi request metrics còn dang dở.
         _metricsClient.Dispose();
+
+        _commandHistoryClient.Dispose(); // [CK05]
 
         try
         {
