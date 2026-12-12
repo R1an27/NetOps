@@ -676,11 +676,10 @@ partial class Form1
         SetSuggestionDropdownVisible_Ck05(false);
     }
 
-    // [CK05] Mở cửa sổ lịch sử & đối chiếu Output (CommandOutputCompareForm)
+    // [CK05] Mở cửa sổ lịch sử & đối chiếu Output và truyền CommandHistoryApiClient
     private void btnCompareOutput_Click_Ck05(object? sender, EventArgs e)
     {
-        using var dialog = new CommandOutputCompareForm();
-        // TODO [CK05]: Truyền CommandHistoryApiClient và txtAgentId.Text.Trim() vào CommandOutputCompareForm ở Bước 5.
+        using var dialog = new CommandOutputCompareForm(_commandHistoryClient, txtAgentId.Text.Trim());
         dialog.ShowDialog(this);
     }
 }

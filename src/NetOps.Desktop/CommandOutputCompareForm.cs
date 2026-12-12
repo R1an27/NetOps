@@ -60,6 +60,59 @@ public class CommandOutputCompareForm : AntdUI.Window
         ConfigureHistoryTable_Ck05();
     }
 
+    // [CK05] State logic tải lịch sử, phân trang & đối chiếu 2 khung Output
+    private readonly CommandHistoryApiClient? _historyClient; // [CK05]
+    private readonly string? _initialAgentId; // [CK05]
+    private CancellationTokenSource? _loadCts; // [CK05]
+    private CommandExecutionDto? _selectedHistoryItem; // [CK05]
+    private CommandExecutionDto? _leftDetail; // [CK05]
+    private CommandExecutionDto? _rightDetail; // [CK05]
+    private int _currentPage = 1; // [CK05]
+    private int _totalPages = 1; // [CK05]
+    private const int PageSize = 20; // [CK05]
+
+    // [CK05] Constructor chính nhận CommandHistoryApiClient từ Form1
+    public CommandOutputCompareForm(CommandHistoryApiClient historyClient, string? initialAgentId = null) : this()
+    {
+        _historyClient = historyClient;
+        _initialAgentId = string.IsNullOrWhiteSpace(initialAgentId) ? null : initialAgentId.Trim();
+
+        if (!string.IsNullOrEmpty(_initialAgentId))
+            txtSearchHistory.Text = _initialAgentId;
+
+        tblHistory.CellClick += (_, e) =>
+        {
+            if (e.Record is CommandExecutionDto item)
+                _selectedHistoryItem = item;
+        };
+        tblHistory.CellFocused += (_, e) =>
+        {
+            if (e.Record is CommandExecutionDto item)
+                _selectedHistoryItem = item;
+        };
+
+        selOsFilter.SelectedValueChanged += async (_, _) => await LoadHistoryAsync(1);
+        selStatusFilter.SelectedValueChanged += async (_, _) => await LoadHistoryAsync(1);
+        txtSearchHistory.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await LoadHistoryAsync(1);
+            }
+        };
+
+        Shown += async (_, _) => await LoadHistoryAsync(1);
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = null;
+        base.OnFormClosed(e);
+    }
+
     // [CK05] Thiết lập thuộc tính cửa sổ nhất quán với Form1 & AgentsForm
     private void InitializeFormProperties_Ck05()
     {
@@ -680,41 +733,224 @@ public class CommandOutputCompareForm : AntdUI.Window
         }
     }
 
-    // [CK05] Stub tải danh sách lịch sử từ GET /api/commands/history — sẽ ghép logic ở Bước 5
-    private void btnRefreshHistory_Click_Ck05(object? sender, EventArgs e)
+    // [CK05] Tải danh sách lịch sử từ GET /api/commands/history theo bộ lọc & số trang
+    private async Task LoadHistoryAsync(int page)
     {
-        // TODO [CK05]: Gọi CommandHistoryApiClient.GetHistoryAsync và đổ vào tblHistory ở Bước 5.
-        lblCompareSummary.Text = "CK05: Sẵn sàng ghép logic tải lịch sử từ API /api/commands/history ở Bước 5.";
+        if (_historyClient is null)
+            return;
+
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var ct = _loadCts.Token;
+
+        btnRefreshHistory.Loading = true;
+        btnPrevPage.Enabled = false;
+        btnNextPage.Enabled = false;
+
+        try
+        {
+            var search = txtSearchHistory.Text.Trim();
+            var os = selOsFilter.Text;
+            var status = selStatusFilter.Text;
+
+            var paged = await _historyClient.GetHistoryAsync(
+                agentId: null,
+                os: string.Equals(os, "All", StringComparison.OrdinalIgnoreCase) ? null : os,
+                status: string.Equals(status, "All", StringComparison.OrdinalIgnoreCase) ? null : status,
+                search: string.IsNullOrWhiteSpace(search) ? null : search,
+                page: page,
+                pageSize: PageSize,
+                ct: ct);
+
+            if (IsDisposed || ct.IsCancellationRequested)
+                return;
+
+            if (paged is null)
+            {
+                lblCompareSummary.Text = "Không tải được lịch sử lệnh (kiểm tra kết nối Server / PostgreSQL / quyền RunCommands).";
+                return;
+            }
+
+            _currentPage = paged.Page;
+            _totalPages = Math.Max(1, (int)Math.Ceiling(paged.TotalCount / (double)paged.PageSize));
+            _selectedHistoryItem = paged.Items.FirstOrDefault();
+
+            tblHistory.DataSource = paged.Items.ToList();
+            lblHistorySummary.Text = $"Lịch sử lệnh ({paged.TotalCount} bản ghi)";
+            lblPageInfo.Text = $"Trang {_currentPage} / {_totalPages}";
+            btnPrevPage.Enabled = _currentPage > 1;
+            btnNextPage.Enabled = _currentPage < _totalPages;
+        }
+        catch (OperationCanceledException)
+        {
+            // Bỏ qua khi người dùng bấm tải lại hoặc đóng cửa sổ
+        }
+        finally
+        {
+            if (!IsDisposed)
+                btnRefreshHistory.Loading = false;
+        }
     }
 
-    // [CK05] Stub gán dòng đang chọn vào Khung A — sẽ gọi GET /api/commands/{commandId} ở Bước 5
-    private void btnPinLeft_Click_Ck05(object? sender, EventArgs e)
+    // [CK05] Gọi GET /api/commands/{commandId} lấy đủ Output (tối đa 128 KB) rồi gán vào Khung A hoặc Khung B
+    private async Task PinSelectedToPaneAsync(bool isLeft)
     {
-        // TODO [CK05]: Tải chi tiết Output (128 KB) của bản ghi đang chọn và hiển thị vào rtbOutputLeft.
+        if (_historyClient is null || _selectedHistoryItem is null)
+        {
+            lblCompareSummary.Text = "Hãy nhấp chọn 1 dòng trong bảng lịch sử trước.";
+            return;
+        }
+
+        var paneName = isLeft ? "Khung A" : "Khung B";
+        lblCompareSummary.Text = $"Đang tải chi tiết Output cho {paneName}...";
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var detail = await _historyClient.GetCommandDetailAsync(_selectedHistoryItem.CommandId, cts.Token);
+            if (IsDisposed) return;
+
+            if (detail is null)
+            {
+                lblCompareSummary.Text = $"Không tìm thấy chi tiết lệnh {_selectedHistoryItem.CommandId}.";
+                return;
+            }
+
+            if (isLeft)
+            {
+                _leftDetail = detail;
+                RenderOutputPaneMetadata_Ck05("Khung A", detail, lblLeftMeta, badgeLeftStatus);
+            }
+            else
+            {
+                _rightDetail = detail;
+                RenderOutputPaneMetadata_Ck05("Khung B", detail, lblRightMeta, badgeRightStatus);
+            }
+
+            RenderComparedOutputs_Ck05();
+        }
+        catch (OperationCanceledException)
+        {
+            if (!IsDisposed) lblCompareSummary.Text = $"Tải chi tiết {paneName} quá thời gian chờ.";
+        }
     }
 
-    // [CK05] Stub gán dòng đang chọn vào Khung B — sẽ gọi GET /api/commands/{commandId} ở Bước 5
-    private void btnPinRight_Click_Ck05(object? sender, EventArgs e)
+    private static void RenderOutputPaneMetadata_Ck05(
+        string panePrefix, CommandExecutionDto d, AntdUI.Label lblMeta, AntdUI.Badge badge)
     {
-        // TODO [CK05]: Tải chi tiết Output (128 KB) của bản ghi đang chọn và hiển thị vào rtbOutputRight.
+        var truncatedNote = d.IsOutputTruncated ? " [Cắt 128KB]" : "";
+        lblMeta.Text = $"{panePrefix}: {d.AgentId} · {d.CommandText}{truncatedNote}";
+        badge.Text = d.ExitCode.HasValue ? $"{d.Status} ({d.ExitCode})" : d.Status;
+        badge.State = d.Status switch
+        {
+            "Completed" => AntdUI.TState.Success,
+            "Running" or "Queued" => AntdUI.TState.Processing,
+            "Cancelled" or "TimedOut" => AntdUI.TState.Warn,
+            _ => AntdUI.TState.Error
+        };
     }
 
-    // [CK05] Stub chuyển trang trước — sẽ nối logic phân trang ở Bước 5
-    private void btnPrevPage_Click_Ck05(object? sender, EventArgs e)
+    private static string BuildCombinedOutput_Ck05(CommandExecutionDto? d)
     {
-        // TODO [CK05]: Giảm _currentPage và gọi lại API lịch sử ở Bước 5.
+        if (d is null) return string.Empty;
+        var stdout = d.OutputText ?? string.Empty;
+        var stderr = d.ErrorOutputText ?? string.Empty;
+        if (string.IsNullOrEmpty(stderr)) return stdout;
+        if (string.IsNullOrEmpty(stdout)) return $"[STDERR]\n{stderr}";
+        return $"{stdout.TrimEnd('\r', '\n')}\n\n[STDERR]\n{stderr}";
     }
 
-    // [CK05] Stub chuyển trang sau — sẽ nối logic phân trang ở Bước 5
-    private void btnNextPage_Click_Ck05(object? sender, EventArgs e)
+    // [CK05] Hiển thị text và tô màu các dòng khác nhau giữa Khung A và Khung B
+    private void RenderComparedOutputs_Ck05()
     {
-        // TODO [CK05]: Tăng _currentPage và gọi lại API lịch sử ở Bước 5.
+        var leftText = BuildCombinedOutput_Ck05(_leftDetail);
+        var rightText = BuildCombinedOutput_Ck05(_rightDetail);
+
+        rtbOutputLeft.Text = leftText;
+        rtbOutputRight.Text = rightText;
+
+        var defaultBg = Color.FromArgb(11, 20, 35);
+        ResetBackColor_Ck05(rtbOutputLeft, defaultBg);
+        ResetBackColor_Ck05(rtbOutputRight, defaultBg);
+
+        if (_leftDetail is null || _rightDetail is null)
+        {
+            lblCompareSummary.Text = "Hãy gán đủ cả Khung A và Khung B để hệ thống đối chiếu khác biệt.";
+            return;
+        }
+
+        var leftLines = leftText.Replace("\r\n", "\n").Split('\n');
+        var rightLines = rightText.Replace("\r\n", "\n").Split('\n');
+        var maxLines = Math.Max(leftLines.Length, rightLines.Length);
+        int matched = 0, diffCount = 0;
+
+        for (int i = 0; i < maxLines; i++)
+        {
+            var l = i < leftLines.Length ? leftLines[i] : null;
+            var r = i < rightLines.Length ? rightLines[i] : null;
+            if (string.Equals(l, r, StringComparison.Ordinal))
+            {
+                matched++;
+                continue;
+            }
+
+            diffCount++;
+            if (swtHighlightDiff.Checked)
+            {
+                if (l is not null) HighlightLine_Ck05(rtbOutputLeft, i, Color.FromArgb(30, 58, 138));
+                if (r is not null) HighlightLine_Ck05(rtbOutputRight, i, Color.FromArgb(20, 83, 45));
+            }
+        }
+
+        lblCompareSummary.Text = $"Đối chiếu xong: Khớp {matched} dòng · Khác {diffCount} dòng.";
     }
 
-    // [CK05] Stub bật/tắt tô màu các dòng khác nhau giữa Khung A và Khung B
-    private void swtHighlightDiff_CheckedChanged_Ck05(object? sender, AntdUI.BoolEventArgs e)
+    private static void ResetBackColor_Ck05(RichTextBox rtb, Color bg)
     {
-        // TODO [CK05]: Vẽ lại màu nền từng dòng trong rtbOutputLeft và rtbOutputRight khi bật/tắt diff ở Bước 5.
+        rtb.SelectAll();
+        rtb.SelectionBackColor = bg;
+        rtb.Select(0, 0);
     }
+
+    private static void HighlightLine_Ck05(RichTextBox rtb, int lineIndex, Color highlightColor)
+    {
+        if (lineIndex < 0 || lineIndex >= rtb.Lines.Length)
+            return;
+
+        int start = rtb.GetFirstCharIndexFromLine(lineIndex);
+        if (start < 0) return;
+
+        int length = rtb.Lines[lineIndex].Length;
+        if (length == 0) return;
+
+        rtb.Select(start, length);
+        rtb.SelectionBackColor = highlightColor;
+        rtb.Select(0, 0);
+    }
+
+    // [CK05] Nút Tải lại danh sách lịch sử
+    private async void btnRefreshHistory_Click_Ck05(object? sender, EventArgs e) => await LoadHistoryAsync(1);
+
+    // [CK05] Nút Gán dòng đang chọn vào Khung A
+    private async void btnPinLeft_Click_Ck05(object? sender, EventArgs e) => await PinSelectedToPaneAsync(isLeft: true);
+
+    // [CK05] Nút Gán dòng đang chọn vào Khung B
+    private async void btnPinRight_Click_Ck05(object? sender, EventArgs e) => await PinSelectedToPaneAsync(isLeft: false);
+
+    // [CK05] Nút Trang trước
+    private async void btnPrevPage_Click_Ck05(object? sender, EventArgs e)
+    {
+        if (_currentPage > 1) await LoadHistoryAsync(_currentPage - 1);
+    }
+
+    // [CK05] Nút Trang sau
+    private async void btnNextPage_Click_Ck05(object? sender, EventArgs e)
+    {
+        if (_currentPage < _totalPages) await LoadHistoryAsync(_currentPage + 1);
+    }
+
+    // [CK05] Công tắc bật/tắt tô màu dòng khác biệt
+    private void swtHighlightDiff_CheckedChanged_Ck05(object? sender, AntdUI.BoolEventArgs e) => RenderComparedOutputs_Ck05();
 }
 // === [CK05] END ===
