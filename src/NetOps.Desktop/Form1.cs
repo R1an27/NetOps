@@ -57,6 +57,7 @@ public partial class Form1 : AntdUI.Window
     {
         InitializeComponent();
         InitializeStopButton();
+        InitializeCommandAssistUi(); // [CK05] Khởi tạo giao diện Top lệnh, Gợi ý 2 tầng và nút Đối chiếu Output
         btnLogout = new AntdUI.Button
         {
             Text = "Logout",
@@ -540,6 +541,7 @@ public partial class Form1 : AntdUI.Window
         btnStop.Loading = false;
         _completedCommandIds.Clear();
         UpdateStopButtonState();
+        UpdateCommandAssistConnectionState_Ck05(false); // [CK05] Khóa nút CK05 và ẩn gợi ý khi đăng xuất
 
         txtAgentId.Text = string.Empty;
         txtCommand.Text = string.Empty;
@@ -571,6 +573,7 @@ public partial class Form1 : AntdUI.Window
         btnConnect.Enabled = !connected && !_connecting;
         btnSend.Enabled = connected && !btnSend.Loading;
         UpdateStopButtonState();
+        UpdateCommandAssistConnectionState_Ck05(connected); // [CK05] Đồng bộ trạng thái nút Top lệnh và Đối chiếu Output
     }
 
     private Task OnConnectionClosedAsync(Exception? exception)
