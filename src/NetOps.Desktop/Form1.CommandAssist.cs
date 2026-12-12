@@ -35,6 +35,70 @@ partial class Form1
     // [CK05] Lưu tạm câu lệnh hoàn chỉnh của tầng 2 để nối logic ở Bước 4
     private string? _inlineGhostFullCommandCk05; // [CK05]
 
+    // [CK05] Bọc hiển thị 1 dòng gợi ý trong ListBox (hiện kèm số lần chạy & OS, nhưng giữ nguyên Command gốc)
+    private sealed record CommandSuggestionItem_Ck05(string Command, int ExecutionCount, string OsPlatform)
+    {
+        public override string ToString() => $"{Command}   ({ExecutionCount}x · {OsPlatform})";
+    }
+
+    // [CK05] Token hủy dùng cho Debounce khi gõ phím & tránh ghi đè text gây kích hoạt lại TextChanged
+    private CancellationTokenSource? _suggestDebounceCtsCk05; // [CK05]
+    private bool _suppressSuggestOnceCk05; // [CK05]
+
+    // [CK05] Suy luận OS chuẩn của CK04 ("Windows" | "Linux" | "macOS" | null) từ Agent đang chọn
+    private string? ResolveSelectedAgentOs_Ck05()
+    {
+        var agentId = txtAgentId.Text.Trim();
+        var osDesc = _agents.FirstOrDefault(a => string.Equals(a.AgentId, agentId, StringComparison.Ordinal))?.OsDescription;
+        if (string.IsNullOrWhiteSpace(osDesc))
+            return null;
+
+        if (osDesc.Contains("Windows", StringComparison.OrdinalIgnoreCase)) return "Windows";
+        if (osDesc.Contains("Linux", StringComparison.OrdinalIgnoreCase)) return "Linux";
+        if (osDesc.Contains("macOS", StringComparison.OrdinalIgnoreCase)
+            || osDesc.Contains("Darwin", StringComparison.OrdinalIgnoreCase))
+            return "macOS";
+
+        return null;
+    }
+
+    // [CK05] Đổ danh sách TopCommandDto vào Tầng 1 (ListBox)
+    private void PopulateSuggestionList_Ck05(IReadOnlyList<TopCommandDto> items, string headerText)
+    {
+        lstCommandSuggestions.BeginUpdate();
+        lstCommandSuggestions.Items.Clear();
+        foreach (var item in items)
+            lstCommandSuggestions.Items.Add(new CommandSuggestionItem_Ck05(item.NormalizedCommand, item.ExecutionCount, item.OsPlatform));
+        if (lstCommandSuggestions.Items.Count > 0)
+            lstCommandSuggestions.SelectedIndex = 0;
+        lstCommandSuggestions.EndUpdate();
+
+        SetSuggestionDropdownVisible_Ck05(items.Count > 0, headerText);
+    }
+
+    // [CK05] Chèn lệnh đã chọn vào txtCommand mà không làm bật lại popup gợi ý
+    private void ApplySuggestedCommand_Ck05(string commandText)
+    {
+        if (string.IsNullOrWhiteSpace(commandText))
+            return;
+
+        _suggestDebounceCtsCk05?.Cancel();
+        _suppressSuggestOnceCk05 = true;
+        try
+        {
+            txtCommand.Text = commandText;
+            txtCommand.SelectionStart = commandText.Length;
+        }
+        finally
+        {
+            _suppressSuggestOnceCk05 = false;
+        }
+
+        SetInlineSuggestionVisible_Ck05(false);
+        SetSuggestionDropdownVisible_Ck05(false);
+        txtCommand.Focus();
+    }
+
     // [CK05] Hàm hỗ trợ scale kích thước theo DPI màn hình (chuẩn 96 DPI)
     private int ScaleCk05(int px) => (int)Math.Round(px * (DeviceDpi / 96F)); // [CK05]
     private float ScaleFCk05(float px) => px * (DeviceDpi / 96F); // [CK05]
@@ -422,10 +486,50 @@ partial class Form1
     }
 
     // [CK05] Stub sự kiện nút Top lệnh — sẽ ghép gọi API /api/commands/top ở Bước 3
-    private void btnTopCommands_Click_Ck05(object? sender, EventArgs e)
+    // [CK05] Tải danh sách Top lệnh theo OS của Agent đang chọn
+    private async void btnTopCommands_Click_Ck05(object? sender, EventArgs e)
     {
-        // TODO [CK05]: Suy luận OS từ Agent đang chọn trong _agents, gọi API /api/commands/top và đổ vào lstCommandSuggestions.
-        SetStatus("CK05: Đã bấm nút Top lệnh (chưa nối logic Bước 3).");
+        if (_hubConnection.State != Microsoft.AspNetCore.SignalR.Client.HubConnectionState.Connected)
+        {
+            SetStatus("Vui lòng kết nối Server trước khi tải Top lệnh.", true);
+            return;
+        }
+
+        var os = ResolveSelectedAgentOs_Ck05();
+        btnTopCommands.Loading = true;
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var items = await _commandHistoryClient.GetTopCommandsAsync(os, agentId: null, limit: 12, cts.Token);
+            if (IsDisposed) return;
+
+            if (items.Count == 0)
+            {
+                SetSuggestionDropdownVisible_Ck05(false);
+                SetStatus(os is null
+                    ? "Chưa có dữ liệu Top lệnh trên Server."
+                    : $"Chưa có dữ liệu Top lệnh cho hệ điều hành {os}.");
+                return;
+            }
+
+            var header = os is null
+                ? "Top lệnh hay dùng (Tất cả OS · Double-click hoặc Enter)"
+                : $"Top lệnh {os} (Double-click hoặc Enter để chèn)";
+            PopulateSuggestionList_Ck05(items, header);
+            SetStatus($"Đã tải {items.Count} Top lệnh{(os is null ? "" : $" ({os})")}.");
+        }
+        catch (OperationCanceledException)
+        {
+            if (!IsDisposed) SetStatus("Tải Top lệnh quá thời gian chờ.", true);
+        }
+        catch (Exception ex)
+        {
+            if (!IsDisposed) SetStatus($"Không thể tải Top lệnh: {ex.Message}", true);
+        }
+        finally
+        {
+            if (!IsDisposed) btnTopCommands.Loading = false;
+        }
     }
 
     // [CK05] Công tắc bật/tắt hoàn toàn tính năng gợi ý 2 tầng kiểu VS Code
