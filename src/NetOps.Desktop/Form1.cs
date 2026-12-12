@@ -346,6 +346,15 @@ public partial class Form1 : AntdUI.Window
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        // [CK05] Bấm Tab khi đang gõ lệnh và có gợi ý cả câu Tầng 2 -> chèn luôn không nhảy focus
+        if (keyData == Keys.Tab
+            && txtCommand.ContainsFocus
+            && swtAutoSuggest.Checked
+            && !string.IsNullOrWhiteSpace(_inlineGhostFullCommandCk05))
+        {
+            ApplySuggestedCommand_Ck05(_inlineGhostFullCommandCk05);
+            return true;
+        }
         if (keyData == (Keys.Control | Keys.Enter))
         {
             if (btnSend.Enabled)

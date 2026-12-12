@@ -537,6 +537,7 @@ partial class Form1
     {
         if (!e.Value)
         {
+            _suggestDebounceCtsCk05?.Cancel();
             SetInlineSuggestionVisible_Ck05(false);
             SetSuggestionDropdownVisible_Ck05(false);
             SetStatus("Đã tắt gợi ý lệnh thông minh.");
@@ -544,44 +545,129 @@ partial class Form1
         else
         {
             SetStatus("Đã bật gợi ý lệnh thông minh.");
+            if (!string.IsNullOrWhiteSpace(txtCommand.Text))
+                txtCommand_TextChanged_Ck05(txtCommand, EventArgs.Empty);
         }
-        // TODO [CK05]: Hủy CancellationTokenSource debounce đang chờ (nếu có) ở Bước 4.
     }
 
-    // [CK05] Stub sự kiện gõ phím trong ô lệnh — sẽ ghép debounce + gọi /api/commands/autocomplete ở Bước 4
-    private void txtCommand_TextChanged_Ck05(object? sender, EventArgs e)
+    // [CK05] Gõ phím trong ô lệnh: Debounce 250ms + gọi /api/commands/autocomplete cập nhật cả 2 tầng
+    private async void txtCommand_TextChanged_Ck05(object? sender, EventArgs e)
     {
-        // TODO [CK05]: Kiểm tra swtAutoSuggest.Checked, debounce 250ms, gọi API autocomplete và cập nhật 2 tầng gợi ý.
+        if (_suppressSuggestOnceCk05)
+            return;
+
+        _suggestDebounceCtsCk05?.Cancel();
+        _suggestDebounceCtsCk05?.Dispose();
+        _suggestDebounceCtsCk05 = null;
+
+        var query = txtCommand.Text.Trim();
+        if (!swtAutoSuggest.Checked
+            || _hubConnection.State != Microsoft.AspNetCore.SignalR.Client.HubConnectionState.Connected
+            || string.IsNullOrEmpty(query))
+        {
+            SetInlineSuggestionVisible_Ck05(false);
+            if (!swtAutoSuggest.Checked || string.IsNullOrEmpty(query))
+                SetSuggestionDropdownVisible_Ck05(false);
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _suggestDebounceCtsCk05 = cts;
+        var token = cts.Token;
+
+        try
+        {
+            await Task.Delay(250, token);
+            if (IsDisposed || token.IsCancellationRequested || !swtAutoSuggest.Checked)
+                return;
+
+            var os = ResolveSelectedAgentOs_Ck05();
+            var suggestions = await _commandHistoryClient.GetAutocompleteAsync(query, os, agentId: null, limit: 8, token);
+            if (IsDisposed || token.IsCancellationRequested || !swtAutoSuggest.Checked)
+                return;
+
+            // Tầng 1: Danh sách gợi ý thả xuống
+            PopulateSuggestionList_Ck05(suggestions, $"Gợi ý lệnh ({suggestions.Count} · ↑↓ · Enter · Esc)");
+
+            // Tầng 2: Gợi ý cả câu hoàn chỉnh (ưu tiên lệnh bắt đầu bằng chuỗi đang gõ và khác chuỗi hiện tại)
+            var inlineCandidate = suggestions.FirstOrDefault(s =>
+                s.NormalizedCommand.StartsWith(query, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(s.NormalizedCommand, query, StringComparison.OrdinalIgnoreCase))
+                ?? suggestions.FirstOrDefault(s => !string.Equals(s.NormalizedCommand, query, StringComparison.OrdinalIgnoreCase));
+
+            SetInlineSuggestionVisible_Ck05(inlineCandidate is not null, inlineCandidate?.NormalizedCommand);
+        }
+        catch (OperationCanceledException)
+        {
+            // Người dùng vừa gõ phím mới hoặc đã tắt công tắc Gợi ý — bỏ qua request cũ
+        }
+        catch (Exception ex)
+        {
+            if (!IsDisposed)
+                SetStatus($"Lỗi tải gợi ý lệnh: {ex.Message}", true);
+        }
     }
 
-    // [CK05] Stub xử lý phím tắt điều hướng gợi ý (Tab, Down, Up, Enter, Escape) — sẽ hoàn thiện ở Bước 4
+    // [CK05] Điều hướng Tầng 1 (↑↓ / Enter / Esc) trực tiếp từ ô nhập lệnh
     private void txtCommand_KeyDown_Ck05(object? sender, KeyEventArgs e)
     {
-        // TODO [CK05]: Nhấn Tab để nhận _inlineGhostFullCommandCk05; nhấn Down/Up để chọn dòng trong lstCommandSuggestions; Esc để đóng.
+        if (e.KeyCode == Keys.Escape)
+        {
+            SetInlineSuggestionVisible_Ck05(false);
+            SetSuggestionDropdownVisible_Ck05(false);
+            e.SuppressKeyPress = true;
+            return;
+        }
+
+        if (!pnlSuggestionDropdownCk05.Visible || lstCommandSuggestions.Items.Count == 0)
+            return;
+
+        if (e.KeyCode == Keys.Down)
+        {
+            lstCommandSuggestions.SelectedIndex = Math.Min(lstCommandSuggestions.SelectedIndex + 1, lstCommandSuggestions.Items.Count - 1);
+            e.SuppressKeyPress = true;
+        }
+        else if (e.KeyCode == Keys.Up)
+        {
+            lstCommandSuggestions.SelectedIndex = Math.Max(lstCommandSuggestions.SelectedIndex - 1, 0);
+            e.SuppressKeyPress = true;
+        }
+        else if (e.KeyCode == Keys.Enter && !e.Control && lstCommandSuggestions.SelectedItem is CommandSuggestionItem_Ck05 selected)
+        {
+            ApplySuggestedCommand_Ck05(selected.Command);
+            e.SuppressKeyPress = true;
+        }
     }
 
-    // [CK05] Stub nút Tab để chèn nhanh gợi ý cả câu Tầng 2 vào txtCommand
+    // [CK05] Bấm nút "Tab" trên thanh Tầng 2 để hoàn tất cả câu lệnh
     private void btnAcceptInlineSuggestion_Click_Ck05(object? sender, EventArgs e)
     {
-        // TODO [CK05]: Điền _inlineGhostFullCommandCk05 vào txtCommand và đưa con trỏ về cuối dòng ở Bước 4.
+        if (!string.IsNullOrWhiteSpace(_inlineGhostFullCommandCk05))
+            ApplySuggestedCommand_Ck05(_inlineGhostFullCommandCk05);
     }
 
-    // [CK05] Stub chọn lệnh từ danh sách gợi ý Tầng 1 bằng double-click
+    // [CK05] Chọn lệnh từ danh sách gợi ý Tầng 1 bằng double-click
     private void lstCommandSuggestions_DoubleClick_Ck05(object? sender, EventArgs e)
     {
-        // TODO [CK05]: Lấy mục đang chọn trong lstCommandSuggestions và điền vào txtCommand ở Bước 3 & 4.
+        if (lstCommandSuggestions.SelectedItem is CommandSuggestionItem_Ck05 selected)
+            ApplySuggestedCommand_Ck05(selected.Command);
     }
 
-    // [CK05] Stub nhấn Enter/Esc khi đang focus trong lstCommandSuggestions
+    // [CK05] Nhấn Enter/Esc khi đang focus trong lstCommandSuggestions
     private void lstCommandSuggestions_KeyDown_Ck05(object? sender, KeyEventArgs e)
     {
-        if (e.KeyCode == Keys.Escape)
+        if (e.KeyCode == Keys.Enter && lstCommandSuggestions.SelectedItem is CommandSuggestionItem_Ck05 selected)
+        {
+            ApplySuggestedCommand_Ck05(selected.Command);
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+        }
+        else if (e.KeyCode == Keys.Escape)
         {
             SetSuggestionDropdownVisible_Ck05(false);
             txtCommand.Focus();
             e.Handled = true;
         }
-        // TODO [CK05]: Nhấn Enter để điền lệnh đang chọn vào txtCommand ở Bước 3 & 4.
     }
 
     // [CK05] Đóng danh sách gợi ý Tầng 1 khi bấm nút ×
