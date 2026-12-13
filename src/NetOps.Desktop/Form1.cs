@@ -531,6 +531,7 @@ public partial class Form1 : AntdUI.Window
             btnConnect.Enabled = true;
             if (btnLogout != null)
                 btnLogout.Enabled = true;
+            UpdatePasswordResetButtonState_Ck12(); // [CK12] Khóa nút "Quên MK?" sau khi đã đăng nhập thành công
             // Khi bạn bấm OK trên hộp thoại, chương trình tiếp tục chạy:
             // Sau đó bắt đầu kết nối,
             // rồi chờ kết nối bằng await.
@@ -640,6 +641,7 @@ public partial class Form1 : AntdUI.Window
         _completedCommandIds.Clear();
         UpdateStopButtonState();
         UpdateCommandAssistConnectionState_Ck05(false); // [CK05] Khóa nút CK05 và ẩn gợi ý khi đăng xuất
+        UpdatePasswordResetButtonState_Ck12(); // [CK12] Mở lại nút "Quên MK?" sau khi đăng xuất
 
         txtAgentId.Text = string.Empty;
         txtCommand.Text = string.Empty;
@@ -1033,6 +1035,7 @@ public partial class Form1 : AntdUI.Window
                         btnConnect.Enabled = true;
                         btnLogout.Enabled = false;
                     }
+                    UpdatePasswordResetButtonState_Ck12(); // [CK12] Mở lại nút "Quên MK?" khi phiên SSO hết hạn
                 });
                 return null;
             }
