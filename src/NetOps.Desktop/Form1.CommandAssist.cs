@@ -109,7 +109,8 @@ partial class Form1
         BuildCommandHeaderBar_Ck05();
         BuildCommandAssistHost_Ck05();
         BuildCompareOutputButton_Ck05();
-        UpdateCommandAssistConnectionState_Ck05(_hubConnection.State == Microsoft.AspNetCore.SignalR.Client.HubConnectionState.Connected);
+        // [CK05] Dùng toán tử ?. vì InitializeCommandAssistUi() chạy trong constructor Form1() trước khi _hubConnection được khởi tạo
+        UpdateCommandAssistConnectionState_Ck05(_hubConnection?.State == Microsoft.AspNetCore.SignalR.Client.HubConnectionState.Connected);
     }
 
     // [CK05] Gắn nút "Top lệnh" và công tắc "Gợi ý" vào dòng tiêu đề "02 SHELL COMMAND" (Row 5 của commandLayout)
@@ -489,7 +490,7 @@ partial class Form1
     // [CK05] Tải danh sách Top lệnh theo OS của Agent đang chọn
     private async void btnTopCommands_Click_Ck05(object? sender, EventArgs e)
     {
-        if (_hubConnection.State != Microsoft.AspNetCore.SignalR.Client.HubConnectionState.Connected)
+        if (_hubConnection?.State != Microsoft.AspNetCore.SignalR.Client.HubConnectionState.Connected)
         {
             SetStatus("Vui lòng kết nối Server trước khi tải Top lệnh.", true);
             return;
@@ -562,7 +563,7 @@ partial class Form1
 
         var query = txtCommand.Text.Trim();
         if (!swtAutoSuggest.Checked
-            || _hubConnection.State != Microsoft.AspNetCore.SignalR.Client.HubConnectionState.Connected
+            || _hubConnection?.State != Microsoft.AspNetCore.SignalR.Client.HubConnectionState.Connected
             || string.IsNullOrEmpty(query))
         {
             SetInlineSuggestionVisible_Ck05(false);
