@@ -8,6 +8,7 @@ public partial class Form1 : AntdUI.Window
 {
     private const string ServerBaseUrl = "https://api.r1antech.online";
     private const string KeycloakAuthority = "https://auth.r1antech.online/realms/netops";
+    private const string KeycloakClientId = "netops-desktop"; // [CK12] Dùng chung cho OIDC PKCE và hộp thoại Quên mật khẩu
 
     private List<AgentSummary> _agents = new();
 
@@ -81,13 +82,14 @@ public partial class Form1 : AntdUI.Window
         connectionLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 85F));
         connectionLayout.Controls.Add(btnLogout, 2, 0);
         connectionLayout.SetRowSpan(btnLogout, 2);
+        InitializePasswordResetUi_Ck12(); // [CK12] Khởi tạo nút "Quên MK?" cạnh Logout và hộp thoại hỗ trợ Quên mật khẩu
         // Tạo một đối tượng chứa cấu hình đăng nhập, rồi giữ nó trong biến options.
         var options = new OidcClientOptions
         {
             // Nơi đăng nhập: Keycloak, realm netops
             Authority = KeycloakAuthority,
             // Ứng dụng yêu cầu: netops-desktop
-            ClientId = "netops-desktop",
+            ClientId = KeycloakClientId, // [CK12]
             // Nơi nhận kết quả sau khi Login xong (trình duyệt gọi về mini server ở cổng 7890)
             RedirectUri = "http://127.0.0.1:7890/",
             // Nơi Keycloak chuyển trình duyệt về sau khi Logout xong.
@@ -1064,6 +1066,7 @@ public partial class Form1 : AntdUI.Window
         _metricsClient.Dispose();
 
         _commandHistoryClient.Dispose(); // [CK05]
+        DisposePasswordResetResources_Ck12(); // [CK12] Giải phóng ToolTip của nút Quên mật khẩu
 
         try
         {
