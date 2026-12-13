@@ -8,14 +8,23 @@ var netopsDb = postgres.AddDatabase("netopsdb", "netops");
 // Thêm rabbitMQ container với plugin quản lý
 var rabbitmq = builder.AddRabbitMQ("rabbitmq")
                       .WithManagementPlugin();
+
+// === [CK12] START ===
+// Đồng bộ cơ chế --import-realm giống compose.yaml cho môi trường Dev Aspire (chỉ import khi volume netops-keycloak-data chưa có realm netops).
+// Tuyệt đối không đưa App Password vào realm-export.json; cấu hình SMTP nhập qua Admin Console sau khi container khởi chạy.
+var realmExportPath = Path.GetFullPath(
+    Path.Combine(builder.AppHostDirectory, "..", "..", "infra", "keycloak", "realm-export.json")); // [CK12]
+
 // Thêm keycloak container (vì nuget package chưa có, nên phải kéo image chính thức của RED HAT về)
 // Keycloak 26 dùng biến KC_BOOTSTRAP_ADMIN_* thay cho KEYCLOAK_ADMIN cũ (đồng bộ với compose.yaml)
 var keycloak = builder.AddContainer("keycloak", "quay.io/keycloak/keycloak", "26.1")
                       .WithVolume(name: "netops-keycloak-data", target: "/opt/keycloak/data")
+                      .WithBindMount(realmExportPath, "/opt/keycloak/data/import/realm-export.json", isReadOnly: true) // [CK12]
                       .WithHttpEndpoint(port: 8080, targetPort: 8080, name: "http")
                       .WithEnvironment("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
                       .WithEnvironment("KC_BOOTSTRAP_ADMIN_PASSWORD", "admin")
-                      .WithArgs("start-dev");
+                      .WithArgs("start-dev", "--import-realm"); // [CK12]
+// === [CK12] END ===
 
 // Thêm Prometheus container để thu thập và lưu trữ time-series metrics
 var prometheus = builder.AddContainer("prometheus", "prom/prometheus", "v3.0.0")
