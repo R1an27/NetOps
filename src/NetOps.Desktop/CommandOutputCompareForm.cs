@@ -20,7 +20,7 @@ public class CommandOutputCompareForm : AntdUI.Window
     private AntdUI.Select selStatusFilter = null!; // [CK05]
     private AntdUI.Button btnRefreshHistory = null!; // [CK05]
 
-    // [CK05] Controls bảng lịch sử lệnh và điều hướng trang
+    // [CK05] Controls bảng lịch sử lệnh, thanh xem nhanh lệnh đầy đủ (Option 1) và điều hướng trang
     private AntdUI.Panel pnlHistoryCardCk05 = null!; // [CK05]
     private AntdUI.Label lblHistorySummary = null!; // [CK05]
     private AntdUI.Button btnPinLeft = null!; // [CK05]
@@ -29,6 +29,10 @@ public class CommandOutputCompareForm : AntdUI.Window
     private AntdUI.Label lblPageInfo = null!; // [CK05]
     private AntdUI.Button btnNextPage = null!; // [CK05]
     private AntdUI.Table tblHistory = null!; // [CK05]
+    private AntdUI.Panel pnlCommandPreviewCk05 = null!; // [CK05]
+    private AntdUI.Label lblCommandPreviewTitleCk05 = null!; // [CK05]
+    private TextBox txtSelectedCommandPreview = null!; // [CK05]
+    private AntdUI.Button btnCopySelectedCommandCk05 = null!; // [CK05]
 
     // [CK05] Controls khu vực đối chiếu Output song song (Khung A vs Khung B)
     private TableLayoutPanel pnlCompareGridCk05 = null!; // [CK05]
@@ -80,15 +84,16 @@ public class CommandOutputCompareForm : AntdUI.Window
         if (!string.IsNullOrEmpty(_initialAgentId))
             txtSearchHistory.Text = _initialAgentId;
 
+        // [CK05] Cập nhật dòng đang chọn và hiển thị toàn bộ CommandText gốc vào Command Preview Bar
         tblHistory.CellClick += (_, e) =>
         {
             if (e.Record is CommandExecutionDto item)
-                _selectedHistoryItem = item;
+                UpdateSelectedHistoryItem_Ck05(item);
         };
         tblHistory.CellFocused += (_, e) =>
         {
             if (e.Record is CommandExecutionDto item)
-                _selectedHistoryItem = item;
+                UpdateSelectedHistoryItem_Ck05(item);
         };
 
         selOsFilter.SelectedValueChanged += async (_, _) => await LoadHistoryAsync(1);
@@ -170,20 +175,22 @@ public class CommandOutputCompareForm : AntdUI.Window
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 4,
+            RowCount = 5, // [CK05] Thêm hàng Command Preview Bar ngay dưới bảng tblHistory
             Margin = new Padding(0),
             Padding = new Padding(S(20), S(14), S(20), S(14)),
             BackColor = Color.FromArgb(243, 246, 250)
         };
-        bodyContainer.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(54F)));  // Thanh lọc
-        bodyContainer.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(235F))); // Bảng lịch sử lệnh
-        bodyContainer.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));      // 2 khung đối chiếu Output
-        bodyContainer.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(42F)));  // Footer
+        bodyContainer.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(54F)));  // [CK05] Thanh lọc
+        bodyContainer.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(215F))); // [CK05] Bảng lịch sử lệnh
+        bodyContainer.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(60F)));  // [CK05] Option 1: Command Preview Bar
+        bodyContainer.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));      // [CK05] 2 khung đối chiếu Output
+        bodyContainer.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(42F)));  // [CK05] Footer
 
         bodyContainer.Controls.Add(BuildFilterBar_Ck05(), 0, 0);
         bodyContainer.Controls.Add(BuildHistoryCard_Ck05(), 0, 1);
-        bodyContainer.Controls.Add(BuildCompareGrid_Ck05(), 0, 2);
-        bodyContainer.Controls.Add(BuildFooterBar_Ck05(), 0, 3);
+        bodyContainer.Controls.Add(BuildCommandPreviewBar_Ck05(), 0, 2); // [CK05]
+        bodyContainer.Controls.Add(BuildCompareGrid_Ck05(), 0, 3);
+        bodyContainer.Controls.Add(BuildFooterBar_Ck05(), 0, 4);
 
         shellLayout.Controls.Add(titleBar, 0, 0);
         shellLayout.Controls.Add(bodyContainer, 0, 1);
@@ -254,9 +261,10 @@ public class CommandOutputCompareForm : AntdUI.Window
             ListAutoWidth = false,
             Text = "All"
         };
+        // [CK05] Bổ sung trạng thái AgentOffline và xóa Queued khỏi bộ lọc Status (khớp GET /api/commands/history?status=...)
         selStatusFilter.Items.AddRange(new object[]
         {
-            "All", "Completed", "Failed", "Cancelled", "TimedOut", "Running", "Queued"
+            "All", "Completed", "Failed", "AgentOffline", "Cancelled", "TimedOut", "Running"
         });
         selStatusFilter.SelectedIndex = 0;
 
@@ -437,50 +445,202 @@ public class CommandOutputCompareForm : AntdUI.Window
         return pnlHistoryCardCk05;
     }
 
-    // [CK05] Khởi tạo cột cho AntdUI.Table ánh xạ trực tiếp với CommandExecutionDto (CK04)
+    // [CK05] Option 1 — Command Preview Bar: hiển thị đầy đủ câu lệnh gốc khi chọn 1 dòng trong tblHistory
+    private Control BuildCommandPreviewBar_Ck05()
+    {
+        pnlCommandPreviewCk05 = new AntdUI.Panel
+        {
+            Name = "pnlCommandPreviewCk05",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, S(8)),
+            Padding = new Padding(S(12), S(6), S(12), S(6)),
+            Back = Color.White,
+            Radius = 10,
+            BorderWidth = 1F,
+            BorderColor = Color.FromArgb(220, 228, 238)
+        };
+
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 3,
+            RowCount = 1,
+            Margin = new Padding(0),
+            BackColor = Color.White
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(106F)));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(96F)));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        lblCommandPreviewTitleCk05 = new AntdUI.Label
+        {
+            Name = "lblCommandPreviewTitleCk05",
+            Text = "Lệnh đã chọn:",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(71, 85, 105),
+            TextAlign = ContentAlignment.MiddleLeft,
+            TextMultiLine = false
+        };
+
+        var previewHost = new Panel
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(S(4), 0, S(8), 0),
+            Padding = new Padding(S(8), S(4), S(6), S(4)),
+            BackColor = Color.FromArgb(248, 250, 253)
+        };
+
+        txtSelectedCommandPreview = new TextBox
+        {
+            Name = "txtSelectedCommandPreview",
+            Dock = DockStyle.Fill,
+            BorderStyle = BorderStyle.None,
+            ReadOnly = true,
+            Multiline = true,
+            WordWrap = true,
+            ScrollBars = ScrollBars.Vertical,
+            BackColor = Color.FromArgb(248, 250, 253),
+            ForeColor = Color.FromArgb(121, 135, 155),
+            Font = new Font("Consolas", 9F),
+            Text = "Chọn một dòng trong bảng lịch sử để xem toàn bộ câu lệnh gốc...",
+            AccessibleName = "Selected command full text"
+        };
+        previewHost.Controls.Add(txtSelectedCommandPreview);
+
+        btnCopySelectedCommandCk05 = new AntdUI.Button
+        {
+            Name = "btnCopySelectedCommandCk05",
+            Text = "Copy lệnh",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, S(4), 0, S(4)),
+            Radius = 6,
+            Cursor = Cursors.Hand,
+            BorderWidth = 1F,
+            DefaultBack = Color.FromArgb(248, 250, 252),
+            DefaultBorderColor = Color.FromArgb(207, 216, 229),
+            ForeColor = Color.FromArgb(51, 65, 85),
+            BackHover = Color.FromArgb(239, 246, 255),
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            Enabled = false
+        };
+        btnCopySelectedCommandCk05.Click += btnCopySelectedCommandCk05_Click;
+
+        layout.Controls.Add(lblCommandPreviewTitleCk05, 0, 0);
+        layout.Controls.Add(previewHost, 1, 0);
+        layout.Controls.Add(btnCopySelectedCommandCk05, 2, 0);
+        pnlCommandPreviewCk05.Controls.Add(layout);
+
+        return pnlCommandPreviewCk05;
+    }
+
+    // [CK05] Đồng bộ dòng đang chọn với Command Preview Bar mà không làm thay đổi CommandText gốc
+    private void UpdateSelectedHistoryItem_Ck05(CommandExecutionDto? item)
+    {
+        _selectedHistoryItem = item;
+        if (txtSelectedCommandPreview is null || txtSelectedCommandPreview.IsDisposed)
+            return;
+
+        if (item is null || string.IsNullOrEmpty(item.CommandText))
+        {
+            txtSelectedCommandPreview.ForeColor = Color.FromArgb(121, 135, 155);
+            txtSelectedCommandPreview.Text = "Chọn một dòng trong bảng lịch sử để xem toàn bộ câu lệnh gốc...";
+            btnCopySelectedCommandCk05.Enabled = false;
+            return;
+        }
+
+        txtSelectedCommandPreview.ForeColor = Color.FromArgb(21, 35, 57);
+        txtSelectedCommandPreview.Text = item.CommandText;
+        btnCopySelectedCommandCk05.Enabled = true;
+    }
+
+    // [CK05] Sao chép nhanh câu lệnh gốc từ Command Preview Bar vào Clipboard
+    private void btnCopySelectedCommandCk05_Click(object? sender, EventArgs e)
+    {
+        var commandText = _selectedHistoryItem?.CommandText;
+        if (string.IsNullOrEmpty(commandText))
+            return;
+
+        try
+        {
+            Clipboard.SetText(commandText);
+            lblCompareSummary.Text = "Đã sao chép toàn bộ câu lệnh gốc vào Clipboard.";
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            lblCompareSummary.Text = "Clipboard đang bận, vui lòng thử lại.";
+        }
+    }
+
+    // [CK05] Rút gọn câu lệnh hiển thị trong ô bảng tblHistory bằng "..." (không thay đổi CommandText gốc trong DTO)
+    private static string FormatCommandCellPreview_Ck05(string? commandText)
+    {
+        if (string.IsNullOrWhiteSpace(commandText))
+            return "—";
+
+        var singleLine = string.Join(' ', commandText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        const int maxPreviewChars = 56;
+        return singleLine.Length > maxPreviewChars
+            ? singleLine[..(maxPreviewChars - 3)] + "..."
+            : singleLine;
+    }
+
+    // [CK05] Ánh xạ trạng thái lệnh sang màu Badge thống nhất giữa tblHistory và Khung A/B
+    // Đã bổ sung tường minh AgentOffline, bỏ Queued khỏi luồng chính, fallback Default an toàn cho bản ghi cũ/lạ
+    private static AntdUI.TState ResolveStatusBadgeState_Ck05(string? status) => status switch
+    {
+        "Completed" => AntdUI.TState.Success,
+        "Running" => AntdUI.TState.Processing,
+        "Cancelled" or "TimedOut" => AntdUI.TState.Warn,
+        "Failed" or "AgentOffline" => AntdUI.TState.Error,
+        _ => AntdUI.TState.Default
+    };
+
+    // [CK05] Khởi tạo 7 cột cho AntdUI.Table theo tỷ lệ % (tổng 97%) để hiển thị đủ 7 cột trên cùng 1 khung hình không tràn ngang
     private void ConfigureHistoryTable_Ck05()
     {
-        tblHistory.Columns.Add(new AntdUI.Column(nameof(CommandExecutionDto.CreatedAtUtc), "THỜI GIAN (UTC)")
+        tblHistory.AutoSizeColumnsMode = AntdUI.ColumnsMode.Auto; // [CK05] Giữ đúng tỷ lệ % các cột, tránh mở rộng tràn ngang
+        tblHistory.Columns.Add(new AntdUI.Column(nameof(CommandExecutionDto.CreatedAtUtc), "THỜI GIAN")
         {
-            Width = "145",
+            Width = "12%", // [CK05]
+            Ellipsis = true, // [CK05]
             Render = (value, _, _) => value is DateTime dt ? dt.ToLocalTime().ToString("dd/MM HH:mm:ss") : "—"
         });
         tblHistory.Columns.Add(new AntdUI.Column(nameof(CommandExecutionDto.AgentId), "AGENT")
         {
-            Width = "145",
+            Width = "15%", // [CK05]
             Ellipsis = true
         });
         tblHistory.Columns.Add(new AntdUI.Column(nameof(CommandExecutionDto.OsPlatform), "OS")
         {
-            Width = "90"
+            Width = "8%", // [CK05]
+            Ellipsis = true // [CK05]
         });
         tblHistory.Columns.Add(new AntdUI.Column(nameof(CommandExecutionDto.CommandText), "LỆNH")
         {
-            Ellipsis = true
+            Width = "34%", // [CK05] Cố định tỷ lệ cột LỆNH để không đẩy các cột sau ra ngoài màn hình
+            Ellipsis = true,
+            Render = (value, _, _) => FormatCommandCellPreview_Ck05(value?.ToString()) // [CK05]
         });
         tblHistory.Columns.Add(new AntdUI.Column(nameof(CommandExecutionDto.Status), "TRẠNG THÁI")
         {
-            Width = "120",
+            Width = "14%", // [CK05] Đủ rộng hiển thị AgentOffline
+            Ellipsis = true, // [CK05]
             Render = (value, _, _) =>
             {
                 var status = value?.ToString() ?? "Unknown";
-                var state = status switch
-                {
-                    "Completed" => AntdUI.TState.Success,
-                    "Running" or "Queued" => AntdUI.TState.Processing,
-                    "Cancelled" or "TimedOut" => AntdUI.TState.Warn,
-                    _ => AntdUI.TState.Error
-                };
-                return new AntdUI.CellBadge(state, status);
+                return new AntdUI.CellBadge(ResolveStatusBadgeState_Ck05(status), status); // [CK05]
             }
         });
         tblHistory.Columns.Add(new AntdUI.Column(nameof(CommandExecutionDto.ExitCode), "EXIT")
         {
-            Width = "64"
+            Width = "6%" // [CK05]
         });
         tblHistory.Columns.Add(new AntdUI.Column(nameof(CommandExecutionDto.OutputBytes), "OUTPUT")
         {
-            Width = "92",
+            Width = "8%", // [CK05]
             Render = (value, _, _) => value is int bytes ? MetricsFormatter.FormatBytes(bytes) : "0 B"
         });
     }
@@ -563,7 +723,7 @@ public class CommandOutputCompareForm : AntdUI.Window
             BackColor = Color.FromArgb(11, 20, 35)
         };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(108F)));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(142F))); // [CK05] Nới rộng Badge để hiển thị đủ "AgentOffline (-1)"
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(72F)));
         header.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
@@ -774,9 +934,10 @@ public class CommandOutputCompareForm : AntdUI.Window
 
             _currentPage = paged.Page;
             _totalPages = Math.Max(1, (int)Math.Ceiling(paged.TotalCount / (double)paged.PageSize));
-            _selectedHistoryItem = paged.Items.FirstOrDefault();
 
             tblHistory.DataSource = paged.Items.ToList();
+            tblHistory.SelectedIndex = paged.Items.Count > 0 ? 1 : -1; // [CK05] Chọn sẵn dòng dữ liệu đầu tiên (index 1 sau header)
+            UpdateSelectedHistoryItem_Ck05(paged.Items.FirstOrDefault()); // [CK05] Đồng bộ Command Preview Bar
             lblHistorySummary.Text = $"Lịch sử lệnh ({paged.TotalCount} bản ghi)";
             lblPageInfo.Text = $"Trang {_currentPage} / {_totalPages}";
             btnPrevPage.Enabled = _currentPage > 1;
@@ -842,13 +1003,7 @@ public class CommandOutputCompareForm : AntdUI.Window
         var truncatedNote = d.IsOutputTruncated ? " [Cắt 128KB]" : "";
         lblMeta.Text = $"{panePrefix}: {d.AgentId} · {d.CommandText}{truncatedNote}";
         badge.Text = d.ExitCode.HasValue ? $"{d.Status} ({d.ExitCode})" : d.Status;
-        badge.State = d.Status switch
-        {
-            "Completed" => AntdUI.TState.Success,
-            "Running" or "Queued" => AntdUI.TState.Processing,
-            "Cancelled" or "TimedOut" => AntdUI.TState.Warn,
-            _ => AntdUI.TState.Error
-        };
+        badge.State = ResolveStatusBadgeState_Ck05(d.Status); // [CK05] Dùng chung bảng ánh xạ màu Badge (có AgentOffline, bỏ Queued, fallback Default)
     }
 
     private static string BuildCombinedOutput_Ck05(CommandExecutionDto? d)
