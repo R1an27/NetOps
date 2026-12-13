@@ -92,7 +92,9 @@ builder.Services.AddSingleton<CommandHistoryService>();
 // ASP.NET core sẽ lo việc lấy đối tượng có tên là logger
 // rồi truyền vào constructor của class AgentConnectionManager
 builder.Services.AddSingleton<AgentConnectionManager>();
-
+// [BỔ SUNG - CK07] Đăng ký bộ điều phối quy trình quét & dọn rác ổ cứng an toàn theo chuẩn HITL Runbook.
+// Dùng AddSingleton vì dịch vụ này giữ hàng đợi TaskCompletionSource để khớp cặp yêu cầu/phản hồi SignalR từ Agent.
+builder.Services.AddSingleton<DiskCleanupCoordinator>();
 // Kích hoạt RabbitMQ & MassTransit
 builder.Services.AddRabbitMqMassTransit(builder.Configuration);
 

@@ -13,18 +13,23 @@ public class AgentHubService : Hub
     private readonly IHubContext<NetOpsHub> _desktopHubContext;
     private readonly CommandHistoryService _commandHistory;
     private readonly ILogger<AgentHubService> _logger;
+    // [BỔ SUNG - CK07] Bộ điều phối nhận kết quả quét Dry-run và kết quả dọn rác thực tế từ Agent
+    private readonly DiskCleanupCoordinator _diskCleanupCoordinator;
+
 
     public AgentHubService(
         AgentConnectionManager connectionManager,
         IAgentRegistryStore agentRegistryStore,
         IHubContext<NetOpsHub> desktopHubContext,
         CommandHistoryService commandHistory,
+        DiskCleanupCoordinator diskCleanupCoordinator, // [BỔ SUNG - CK07] Tiêm dịch vụ điều phối HITL Runbook
         ILogger<AgentHubService> logger)
     {
         _connectionManager = connectionManager;
         _agentRegistryStore = agentRegistryStore;
         _desktopHubContext = desktopHubContext;
         _commandHistory = commandHistory;
+        _diskCleanupCoordinator = diskCleanupCoordinator; // [BỔ SUNG - CK07] Gán vào biến thành viên
         _logger = logger;
     }
 
@@ -131,6 +136,43 @@ public class AgentHubService : Hub
             await _commandHistory.FinishCommandAsync(output.CommandId, agentId, status: null, output.ExitCode,
                 output.OutputLine, output.IsError, CancellationToken.None, route, active);
         }
+    }
+    /// <summary>
+    /// [BỔ SUNG - CK07] Pha 1 (Dry-run): Agent gọi hàm này qua SignalR để trả về danh sách thư mục rác
+    /// trong whitelist và dung lượng ước tính giải phóng (chưa xóa bất kỳ tệp nào).
+    /// </summary>
+    public void SubmitDiskCleanupScanResult(DiskCleanupScanResult? result)
+    {
+        // Xác thực phiên kết nối hiện tại đã đăng ký AgentId hợp lệ và khớp đúng ConnectionId đang hoạt động
+        if (result is null
+            || Context.Items["AgentId"] is not string agentId
+            || !_connectionManager.TryGetConnection(agentId, out var active)
+            || active?.ConnectionId != Context.ConnectionId)
+        {
+            throw new HubException("Phiên Agent không hợp lệ hoặc đã hết hiệu lực.");
+        }
+
+        // Đánh thức tác vụ đang chờ tại DiskCleanupCoordinator để trả bản đề xuất về giao diện Desktop
+        _diskCleanupCoordinator.CompleteScan(agentId, result);
+    }
+
+    /// <summary>
+    /// [BỔ SUNG - CK07] Pha 2 (HITL Execute): Agent gọi hàm này sau khi hoàn tất xóa các thư mục whitelist
+    /// đã được quản trị viên phê duyệt, kèm số liệu dung lượng trống trước/sau khi dọn.
+    /// </summary>
+    public void SubmitDiskCleanupExecuteResult(DiskCleanupExecuteResult? result)
+    {
+        // Xác thực phiên kết nối hiện tại của Agent
+        if (result is null
+            || Context.Items["AgentId"] is not string agentId
+            || !_connectionManager.TryGetConnection(agentId, out var active)
+            || active?.ConnectionId != Context.ConnectionId)
+        {
+            throw new HubException("Phiên Agent không hợp lệ hoặc đã hết hiệu lực.");
+        }
+
+        // Cập nhật kết quả thực tế (MB giải phóng, số tệp đã xóa/bỏ qua) vào đề xuất HITL và ghi AuditLog
+        _diskCleanupCoordinator.CompleteExecution(agentId, result);
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)

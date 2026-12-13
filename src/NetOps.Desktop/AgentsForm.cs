@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Microsoft.AspNetCore.SignalR.Client;
 using NetOps.Shared;
 
 namespace NetOps.Desktop;
@@ -29,6 +30,12 @@ public partial class AgentsForm : AntdUI.Window
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public MetricsApiClient? MetricsClient { get; set; }
+
+    // [BỔ SUNG - CK07] Nhận kết nối SignalR từ Form1 để mở hộp thoại dọn rác ổ cứng (HITL Runbook)
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public HubConnection? HubConnection { get; set; }
+
     // Khai báo các control hiển thị Metric của AntdUI
     private AntdUI.Panel pnlMetrics = null!;
     private AntdUI.Label lblCpuTitle = null!;
@@ -38,10 +45,12 @@ public partial class AgentsForm : AntdUI.Window
     private AntdUI.Label lblNetworkRxValue = null!;
     private AntdUI.Label lblNetworkTxValue = null!;
     private AntdUI.Button btnRefreshMetrics = null!;
+    private AntdUI.Button btnCleanDisk = null!;
     private AntdUI.Switch swAutoRefresh = null!;
     private AntdUI.Badge badgeMetricStatus = null!;
     private System.Windows.Forms.Timer tmrMetrics = null!;
     private CancellationTokenSource? _metricsFetchCts;
+
     public AgentsForm()
     {
         InitializeComponent();
@@ -157,6 +166,9 @@ public partial class AgentsForm : AntdUI.Window
             : Color.FromArgb(177, 204, 255);
 
         btnUseAgent.Enabled = CanUseCandidate;
+        if (btnCleanDisk is not null)
+            btnCleanDisk.Enabled = agent is not null && agent.IsOnline && HubConnection is not null;
+
         if (!_refreshing && !_refreshFailed)
         {
             lblMessage.ForeColor = agent is not null && !agent.IsOnline
@@ -633,17 +645,18 @@ public partial class AgentsForm : AntdUI.Window
         statsGrid.Controls.Add(pnlNetTxCard, 1, 1);
         layout.Controls.Add(statsGrid, 0, 2);
 
-        // --- HÀNG 4: Toolbar (Refresh + History + Auto-refresh) ---
+        // --- HÀNG 4: Toolbar (Refresh + History + Clean Disk + Auto-refresh) ---
         var actionsPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 4,
+            ColumnCount = 5,
             RowCount = 1,
             Margin = new Padding(0, S(2), 0, 0),
             BackColor = Color.Transparent
         };
-        actionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(96F)));  // Nút Refresh
-        actionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(96F)));  // Nút History
+        actionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(82F)));  // Nút Refresh
+        actionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(80F)));  // Nút History
+        actionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(98F)));  // [BỔ SUNG - CK07] Nút Clean Disk
         actionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));      // Nhãn Auto-refresh
         actionsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(52F)));  // Switch Auto-refresh
         actionsPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
@@ -655,7 +668,7 @@ public partial class AgentsForm : AntdUI.Window
             Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
             Type = AntdUI.TTypeMini.Primary,
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, S(8), 0),
+            Margin = new Padding(0, 0, S(6), 0),
             Cursor = Cursors.Hand
         };
         btnRefreshMetrics.Click += async (_, _) => await FetchMetricsForSelectedAgentAsync();
@@ -667,7 +680,7 @@ public partial class AgentsForm : AntdUI.Window
             Font = new Font("Segoe UI", 9F, FontStyle.Bold),
             Type = AntdUI.TTypeMini.Default,
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, S(8), 0),
+            Margin = new Padding(0, 0, S(6), 0),
             Cursor = Cursors.Hand
         };
         btnHistory.Click += (_, _) =>
@@ -677,9 +690,43 @@ public partial class AgentsForm : AntdUI.Window
             historyForm.ShowDialog(this);
         };
 
+        // [BỔ SUNG - CK07] Nút mở hộp thoại Safe Disk Cleanup (HITL Runbook: Dry-run -> Phê duyệt -> Xóa rác)
+        btnCleanDisk = new AntdUI.Button
+        {
+            Text = "Clean Disk",
+            Radius = 6,
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            Type = AntdUI.TTypeMini.Success,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, S(6), 0),
+            Enabled = false,
+            Cursor = Cursors.Hand
+        };
+        btnCleanDisk.Click += async (_, _) =>
+        {
+            if (_candidate is null || !_candidate.IsOnline)
+                return;
+
+            if (HubConnection is null || HubConnection.State != HubConnectionState.Connected)
+            {
+                MessageBox.Show(this,
+                    "Kết nối SignalR tới Server chưa sẵn sàng. Vui lòng thử lại sau.",
+                    "Safe Disk Cleanup (HITL Runbook)",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            using var cleanupDialog = new DiskCleanupDialog(HubConnection, _candidate);
+            cleanupDialog.ShowDialog(this);
+
+            // Làm mới lại chỉ số DISK FREE ngay sau khi đóng hộp thoại dọn rác
+            await FetchMetricsForSelectedAgentAsync();
+        };
+
         var lblAuto = new AntdUI.Label
         {
-            Text = "Auto-refresh (5s):",
+            Text = "Auto (5s):",
             Font = new Font("Segoe UI", 9F),
             ForeColor = Color.FromArgb(71, 85, 105),
             Dock = DockStyle.Fill,
@@ -698,8 +745,9 @@ public partial class AgentsForm : AntdUI.Window
 
         actionsPanel.Controls.Add(btnRefreshMetrics, 0, 0);
         actionsPanel.Controls.Add(btnHistory, 1, 0);
-        actionsPanel.Controls.Add(lblAuto, 2, 0);
-        actionsPanel.Controls.Add(swAutoRefresh, 3, 0);
+        actionsPanel.Controls.Add(btnCleanDisk, 2, 0);
+        actionsPanel.Controls.Add(lblAuto, 3, 0);
+        actionsPanel.Controls.Add(swAutoRefresh, 4, 0);
         layout.Controls.Add(actionsPanel, 0, 4);
 
         // Timer tự động cập nhật mỗi 5 giây

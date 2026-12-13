@@ -19,12 +19,16 @@ public class NetOpsHub : Hub
     private readonly IAuthorizationService _auth;
     private readonly ILogger<NetOpsHub> _logger;
 
+    // [BỔ SUNG - CK07] Bộ điều phối quy trình quét Dry-run và dọn rác ổ cứng an toàn theo chuẩn HITL Runbook
+    private readonly DiskCleanupCoordinator _diskCleanup;
+
     public NetOpsHub(
         AgentConnectionManager connections,
         IHubContext<AgentHubService> agentHubContext,
         ISendEndpointProvider sendEndpointProvider,
         CommandHistoryService commandHistory,
         IAuthorizationService auth,
+        DiskCleanupCoordinator diskCleanup, // [BỔ SUNG - CK07] Tiêm dịch vụ điều phối HITL Runbook
         ILogger<NetOpsHub> logger)
     {
         _connections = connections;
@@ -32,6 +36,7 @@ public class NetOpsHub : Hub
         _sendEndpointProvider = sendEndpointProvider;
         _commandHistory = commandHistory;
         _auth = auth;
+        _diskCleanup = diskCleanup; // [BỔ SUNG - CK07] Gán vào biến thành viên
         _logger = logger;
     }
 
@@ -172,5 +177,80 @@ public class NetOpsHub : Hub
         await _commandHistory.RecordAuditOnlyAsync(
             Context.User, actorRole, "CommandStopRequested", "Command", trimmedCommandId,
             correlationId: trimmedCommandId, details: new { agentId = trimmedAgentId }, fallbackUserId: Context.UserIdentifier);
+    }
+
+    /// <summary>
+    /// [BỔ SUNG - CK07] Bước 1 HITL: Giao diện Desktop gọi để yêu cầu Agent quét xem trước (Dry-run)
+    /// các thư mục rác nằm trong danh sách whitelist. Tạo bản đề xuất ở trạng thái PendingApproval.
+    /// </summary>
+    [Authorize(Policy = "RunCommands")]
+    public async Task<DiskCleanupProposalDto> RequestDiskCleanupDryRun(string? agentId, bool includeSystemTemp = true)
+    {
+        if (string.IsNullOrWhiteSpace(agentId))
+            throw new HubException("AgentId không được để trống.");
+
+        // Lấy vai trò hiện tại của người vận hành (NetOpsAdmin / NetOpsOperator) để ghi vết AuditLog
+        var actorRole = await _auth.ResolveRunRoleAsync(Context.User);
+        try
+        {
+            return await _diskCleanup.RequestDryRunScanAsync(
+                agentId.Trim(),
+                includeSystemTemp,
+                Context.User,
+                actorRole,
+                Context.UserIdentifier,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is not HubException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// [BỔ SUNG - CK07] Bước 2 HITL (Nhánh phê duyệt): Quản trị viên xác nhận cho phép xóa các thư mục rác
+    /// đã xem trước. Server chuyển trạng thái sang Approved và ra lệnh cho Agent thực thi dọn dẹp.
+    /// </summary>
+    [Authorize(Policy = "RunCommands")]
+    public async Task<DiskCleanupProposalDto> ApproveDiskCleanupProposal(Guid proposalId, List<string>? selectedTargetKeys = null)
+    {
+        var actorRole = await _auth.ResolveRunRoleAsync(Context.User);
+        try
+        {
+            return await _diskCleanup.ApproveAndExecuteAsync(
+                proposalId,
+                selectedTargetKeys,
+                Context.User,
+                actorRole,
+                Context.UserIdentifier,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is not HubException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// [BỔ SUNG - CK07] Bước 2 HITL (Nhánh từ chối): Quản trị viên hủy đề xuất dọn dẹp sau khi xem Dry-run,
+    /// cập nhật trạng thái Rejected và lưu lý do vào nhật ký kiểm toán.
+    /// </summary>
+    [Authorize(Policy = "RunCommands")]
+    public async Task<DiskCleanupProposalDto> RejectDiskCleanupProposal(Guid proposalId, string? reason = null)
+    {
+        var actorRole = await _auth.ResolveRunRoleAsync(Context.User);
+        try
+        {
+            return await _diskCleanup.RejectProposalAsync(
+                proposalId,
+                reason,
+                Context.User,
+                actorRole,
+                Context.UserIdentifier);
+        }
+        catch (Exception ex) when (ex is not HubException)
+        {
+            throw new HubException(ex.Message);
+        }
     }
 }
