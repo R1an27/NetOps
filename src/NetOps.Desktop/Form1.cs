@@ -20,6 +20,8 @@ public partial class Form1 : AntdUI.Window
     // Nếu mỗi lần mở cửa sổ lại new mới mà không giải phóng thì sẽ gây rò rỉ kết nối mạng (socket leak).
     private readonly MetricsApiClient _metricsClient;
 
+    private readonly CommandHistoryApiClient _commandHistoryClient; // [CK05]
+
     // SemaphoreSlim(1, 1) là gì?
     // Hiểu đơn giản: đây là một "ổ khóa" chỉ cho phép tối đa 1 luồng (1 người) đi qua cùng lúc.
     // Vì sao cần ổ khóa này khi làm mới (refresh) token?
@@ -57,6 +59,8 @@ public partial class Form1 : AntdUI.Window
     {
         InitializeComponent();
         InitializeStopButton();
+        InitializeFollowOutput_Ck05(); // [CK05] Cấu hình nút Follow output (ON/OFF rõ ràng) và xử lý chống tự cuộn khi đọc log cũ
+        InitializeCommandAssistUi(); // [CK05] Khởi tạo giao diện Top lệnh, Gợi ý 2 tầng và nút Đối chiếu Output
         btnLogout = new AntdUI.Button
         {
             Text = "Logout",
@@ -104,6 +108,8 @@ public partial class Form1 : AntdUI.Window
         // Truyền hàm GetValidAccessTokenAsync vào làm "nhà cung cấp token":
         // mỗi lần gọi API Metrics, nó sẽ gọi hàm này để luôn lấy được token CÒN HẠN (tự refresh nếu cần).
         _metricsClient = new MetricsApiClient(ServerBaseUrl, GetValidAccessTokenAsync);
+
+        _commandHistoryClient = new CommandHistoryApiClient(ServerBaseUrl, GetValidAccessTokenAsync); // [CK05]
 
         // Tạo cấu hình kết nối SignalR tới Server (chưa kết nối thật cho tới khi gọi StartAsync()).
         // AccessTokenProvider dùng chung hàm GetValidAccessTokenAsync():
@@ -211,6 +217,79 @@ public partial class Form1 : AntdUI.Window
             && !string.IsNullOrWhiteSpace(_activeCommandId);
     }
 
+    // === [CK05] START ===
+    // Khởi tạo trạng thái trực quan (ON/OFF) cho nút Follow output và bắt thao tác cuộn lên trên của người dùng
+    private void InitializeFollowOutput_Ck05()
+    {
+        // Biểu tượng khi TẮT Follow (Pause) và khi BẬT Follow (Mũi tên xuống)
+        btnFollow.IconSvg = "<svg viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><path fill-rule=\"evenodd\" d=\"M6 5h4v14H6V5zm8 0h4v14h-4V5z\"/></svg>";
+        btnFollow.ToggleIconSvg = "<svg viewBox=\"0 0 24 24\" xmlns=\"http://www.w3.org/2000/svg\"><path fill-rule=\"evenodd\" d=\"M11 4h2v12.2l4.6-4.6L19 13l-7 7-7-7 1.4-1.4 4.6 4.6V4z\"/></svg>";
+        btnFollow.Text = "Follow: OFF";
+        btnFollow.ToggleText = "Follow: ON";
+        btnFollow.BorderWidth = 1F;
+        btnFollow.DefaultBack = Color.FromArgb(20, 33, 54);
+        btnFollow.ForeColor = Color.FromArgb(148, 163, 184);
+        btnFollow.BackHover = Color.FromArgb(30, 45, 70);
+        btnFollow.ToggleBack = Color.FromArgb(30, 64, 175);
+        btnFollow.ToggleBackHover = Color.FromArgb(37, 99, 235);
+        btnFollow.ToggleFore = Color.FromArgb(239, 246, 255);
+        btnFollow.AutoToggle = true;
+        btnFollow.Toggle = true;
+        btnFollow.ToggleChanged += btnFollow_ToggleChanged_Ck05;
+
+        txtResult.MouseWheel += txtResult_MouseWheel_Ck05;
+        txtResult.MouseDown += txtResult_MouseDown_Ck05;
+
+        UpdateFollowButtonVisual_Ck05(btnFollow.Toggle);
+    }
+
+    // [CK05] Cập nhật viền nút Follow output để phân biệt tức thì đang BẬT (xanh sáng) hay TẮT (xám tối)
+    private void UpdateFollowButtonVisual_Ck05(bool following)
+    {
+        btnFollow.DefaultBorderColor = following
+            ? Color.FromArgb(59, 130, 246)
+            : Color.FromArgb(51, 65, 85);
+    }
+
+    // [CK05] Khi bật lại Follow output = true -> lập tức cuộn xuống cuối để tiếp tục bám theo dòng mới
+    private void btnFollow_ToggleChanged_Ck05(object? sender, AntdUI.BoolEventArgs e)
+    {
+        UpdateFollowButtonVisual_Ck05(e.Value);
+        if (e.Value && txtResult.Text.Length > 0)
+            txtResult.ScrollToEnd();
+    }
+
+    // [CK05] Tự tắt Follow khi người dùng lăn chuột lên trên để đọc log cũ, tránh bị kéo giật ngược xuống cuối
+    private void txtResult_MouseWheel_Ck05(object? sender, MouseEventArgs e)
+    {
+        if (e.Delta > 0 && btnFollow.Toggle && HasVerticalOverflow_Ck05())
+            btnFollow.Toggle = false;
+    }
+
+    // [CK05] Tự tắt Follow khi người dùng kéo thanh cuộn dọc bên mép phải của txtResult
+    private void txtResult_MouseDown_Ck05(object? sender, MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Left
+            && btnFollow.Toggle
+            && HasVerticalOverflow_Ck05()
+            && e.X >= txtResult.Width - ScaleCk05(20))
+        {
+            btnFollow.Toggle = false;
+        }
+    }
+
+    // [CK05] Kiểm tra khung Output đã vượt chiều cao hiển thị (có thanh cuộn dọc) hay chưa
+    private bool HasVerticalOverflow_Ck05()
+    {
+        if (txtResult.Text.Length == 0)
+            return false;
+
+        var lineHeight = Math.Max(1, txtResult.Font.Height);
+        var visibleLines = Math.Max(1, txtResult.Height / lineHeight);
+        return txtResult.TextTotalLine > visibleLines;
+    }
+    // === [CK05] END ===
+
     private Task ReceiveCommandOutputAsync(CommandOutput output)
     {
         return RunOnUiAsync(() =>
@@ -218,14 +297,23 @@ public partial class Form1 : AntdUI.Window
             if (!string.IsNullOrEmpty(output.OutputLine))
             {
                 var endsWithNewLine = output.OutputLine.EndsWith('\n');
-                txtResult.AppendText(endsWithNewLine
+                var outputChunk = endsWithNewLine
                     ? output.OutputLine
-                    : output.OutputLine + Environment.NewLine);
+                    : output.OutputLine + Environment.NewLine;
+
+                // === [CK05] START ===
+                // AntdUI.Input.AppendText(string) mặc định dịch chuyển caret về cuối và tự ép ScrollY nhảy xuống đáy dù không gọi ScrollToEnd().
+                // Dùng overload AppendText(string, TextOpConfig) với CursorBehavior.KeepOriginal để giữ nguyên vị trí đang đọc khi Follow đang tắt.
+                txtResult.AppendText(outputChunk, new AntdUI.TextOpConfig
+                {
+                    CursorBehavior = AntdUI.CursorBehavior.KeepOriginal
+                });
                 _outputLineCount += output.OutputLine.Count(c => c == '\n') + (endsWithNewLine ? 0 : 1);
                 UpdateOutputControls();
 
                 if (btnFollow.Toggle)
                     txtResult.ScrollToEnd();
+                // === [CK05] END ===
             }
 
             badgeOutput.State = output.IsCompleted
@@ -341,6 +429,15 @@ public partial class Form1 : AntdUI.Window
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        // [CK05] Bấm Tab khi đang gõ lệnh và có gợi ý cả câu Tầng 2 -> chèn luôn không nhảy focus
+        if (keyData == Keys.Tab
+            && txtCommand.ContainsFocus
+            && swtAutoSuggest.Checked
+            && !string.IsNullOrWhiteSpace(_inlineGhostFullCommandCk05))
+        {
+            ApplySuggestedCommand_Ck05(_inlineGhostFullCommandCk05);
+            return true;
+        }
         if (keyData == (Keys.Control | Keys.Enter))
         {
             if (btnSend.Enabled)
@@ -540,6 +637,7 @@ public partial class Form1 : AntdUI.Window
         btnStop.Loading = false;
         _completedCommandIds.Clear();
         UpdateStopButtonState();
+        UpdateCommandAssistConnectionState_Ck05(false); // [CK05] Khóa nút CK05 và ẩn gợi ý khi đăng xuất
 
         txtAgentId.Text = string.Empty;
         txtCommand.Text = string.Empty;
@@ -571,6 +669,7 @@ public partial class Form1 : AntdUI.Window
         btnConnect.Enabled = !connected && !_connecting;
         btnSend.Enabled = connected && !btnSend.Loading;
         UpdateStopButtonState();
+        UpdateCommandAssistConnectionState_Ck05(connected); // [CK05] Đồng bộ trạng thái nút Top lệnh và Đối chiếu Output
     }
 
     private Task OnConnectionClosedAsync(Exception? exception)
@@ -961,6 +1060,8 @@ public partial class Form1 : AntdUI.Window
         base.OnFormClosed(e);
         // Đóng HttpClient bên trong MetricsApiClient, hủy mọi request metrics còn dang dở.
         _metricsClient.Dispose();
+
+        _commandHistoryClient.Dispose(); // [CK05]
 
         try
         {
