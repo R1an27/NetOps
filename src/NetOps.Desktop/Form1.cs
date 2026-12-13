@@ -512,7 +512,7 @@ public partial class Form1 : AntdUI.Window
                 // Tìm claim đầu tiên có tên preferred_username.
                 // FindFirst là phương thức của ClaimsPrincipal trong .NET.
                 // https://learn.microsoft.com/en-us/dotnet/api/system.security.claims.claimsprincipal.findfirst?view=net-10.0
-                // ?.Value: Nếu tìm thấy claim, lấy giá trị của nó. Giá trị ở đây là tài khoản đăng nhập.
+               // ?.Value: Nếu tìm thấy claim, lấy giá trị của nó. Giá trị ở đây là tài khoản đăng nhập.
                 // ?? "user": Nếu không có giá trị, dùng chữ "user" để vẫn hiển thị được thông báo.
                 // Đây là giá trị dự phòng để thông báo vẫn có chữ khi không lấy được preferred_username
                 // Theo chuẩn OIDC, các thông tin hồ sơ được yêu cầu bằng scope profile,
@@ -775,6 +775,8 @@ public partial class Form1 : AntdUI.Window
         using var window = new AgentsForm();
         // Truyền lại đúng 1 instance _metricsClient dùng chung của Form1 (không new mới để tránh rò rỉ HttpClient).
         window.MetricsClient = _metricsClient;
+        // [BỔ SUNG - CK07] Truyền kết nối SignalR đang hoạt động sang AgentsForm để mở hộp thoại Safe Disk Cleanup (HITL Runbook)
+        window.HubConnection = _hubConnection;
         window.ReloadAgentsAsync = async cancellationToken =>
         {
             var agents = await _hubConnection.InvokeAsync<List<AgentSummary>>(

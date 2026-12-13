@@ -11,6 +11,8 @@ using NetOps.Shared;
 const string DefaultHubUrl = "https://api.r1antech.online/hubs/agents";
 const string DefaultTokenUrl = "https://auth.r1antech.online/realms/netops/protocol/openid-connect/token";
 
+
+
 // Dùng lúc cấp quyền lần đầu. Lệnh này chỉ in ID của máy rồi thoát, chưa mở kết nối mạng.
 if (args is ["--show-id"])
 {
@@ -30,8 +32,12 @@ builder.Services.AddWindowsService(options =>
 builder.Services.AddSystemd();
 
 builder.Services.AddSingleton<CommandExecutor>();
+// [BỔ SUNG - CK07] Đăng ký dịch vụ quét và dọn rác ổ cứng an toàn theo Whitelist
+builder.Services.AddSingleton<DiskCleanupService>();
+
 builder.Services.AddHostedService(sp => new AgentWorkerService(
     sp.GetRequiredService<CommandExecutor>(),
+    sp.GetRequiredService<DiskCleanupService>(),
     sp.GetRequiredService<ILogger<AgentWorkerService>>(),
     args,
     DefaultHubUrl,
@@ -42,6 +48,7 @@ await host.RunAsync();
 
 public sealed class AgentWorkerService(
     CommandExecutor commandExecutor,
+    DiskCleanupService diskCleanupService,
     ILogger<AgentWorkerService> logger,
     string[] args,
     string defaultHubUrl,
@@ -109,7 +116,47 @@ public sealed class AgentWorkerService(
                 cancelReq.CommandId, cancelReq.Reason);
             commandExecutor.TryCancelCommand(cancelReq.CommandId);
         });
+        // [BỔ SUNG - CK07] Lắng nghe yêu cầu quét xem trước (Dry-run) từ Server (chỉ đo dung lượng, chưa xóa dữ liệu)
+        connection.On<DiskCleanupScanRequest>("ScanDiskCleanup", scanReq =>
+        {
+            logger.LogInformation("Nhan yeu cau quet Dry-run o cung (ScanId: {ScanId})", scanReq.ScanId);
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var result = await Task.Run(() => diskCleanupService.ScanDryRun(info.AgentId, scanReq, stoppingToken), stoppingToken);
+                    await connection.InvokeAsync("SubmitDiskCleanupScanResult", result, stoppingToken);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "Loi gui ket qua quet Dry-run {ScanId}", scanReq.ScanId);
+                }
+            }, stoppingToken);
+        });
 
+        // [BỔ SUNG - CK07] Lắng nghe lệnh dọn dẹp thực tế sau khi Admin đã phê duyệt (HITL)
+        // Sử dụng chung commandLock để tránh xung đột tài nguyên nếu Agent đang thực thi một lệnh shell khác
+        connection.On<DiskCleanupExecuteRequest>("ExecuteDiskCleanup", execReq =>
+        {
+            logger.LogWarning("Nhan lenh don dep o cung da duoc phe duyet (ExecutionId: {ExecutionId})", execReq.ExecutionId);
+            _ = Task.Run(async () =>
+            {
+                await commandLock.WaitAsync(stoppingToken);
+                try
+                {
+                    var result = await Task.Run(() => diskCleanupService.ExecuteApprovedCleanup(info.AgentId, execReq, stoppingToken), stoppingToken);
+                    await connection.InvokeAsync("SubmitDiskCleanupExecuteResult", result, stoppingToken);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "Loi gui ket qua thuc thi don dep {ExecutionId}", execReq.ExecutionId);
+                }
+                finally
+                {
+                    commandLock.Release();
+                }
+            }, stoppingToken);
+        });
         while (!stoppingToken.IsCancellationRequested)
         {
             try
