@@ -8,6 +8,7 @@ public partial class Form1 : AntdUI.Window
 {
     private const string ServerBaseUrl = "https://api.r1antech.online";
     private const string KeycloakAuthority = "https://auth.r1antech.online/realms/netops";
+    private const string KeycloakClientId = "netops-desktop"; // [CK12] Dùng chung cho OIDC PKCE và hộp thoại Quên mật khẩu
 
     private List<AgentSummary> _agents = new();
 
@@ -81,13 +82,14 @@ public partial class Form1 : AntdUI.Window
         connectionLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 85F));
         connectionLayout.Controls.Add(btnLogout, 2, 0);
         connectionLayout.SetRowSpan(btnLogout, 2);
+        InitializePasswordResetUi_Ck12(); // [CK12] Khởi tạo nút "Quên MK?" cạnh Logout và hộp thoại hỗ trợ Quên mật khẩu
         // Tạo một đối tượng chứa cấu hình đăng nhập, rồi giữ nó trong biến options.
         var options = new OidcClientOptions
         {
             // Nơi đăng nhập: Keycloak, realm netops
             Authority = KeycloakAuthority,
             // Ứng dụng yêu cầu: netops-desktop
-            ClientId = "netops-desktop",
+            ClientId = KeycloakClientId, // [CK12]
             // Nơi nhận kết quả sau khi Login xong (trình duyệt gọi về mini server ở cổng 7890)
             RedirectUri = "http://127.0.0.1:7890/",
             // Nơi Keycloak chuyển trình duyệt về sau khi Logout xong.
@@ -529,6 +531,7 @@ public partial class Form1 : AntdUI.Window
             btnConnect.Enabled = true;
             if (btnLogout != null)
                 btnLogout.Enabled = true;
+            UpdatePasswordResetButtonState_Ck12(); // [CK12] Khóa nút "Quên MK?" sau khi đã đăng nhập thành công
             // Khi bạn bấm OK trên hộp thoại, chương trình tiếp tục chạy:
             // Sau đó bắt đầu kết nối,
             // rồi chờ kết nối bằng await.
@@ -638,6 +641,7 @@ public partial class Form1 : AntdUI.Window
         _completedCommandIds.Clear();
         UpdateStopButtonState();
         UpdateCommandAssistConnectionState_Ck05(false); // [CK05] Khóa nút CK05 và ẩn gợi ý khi đăng xuất
+        UpdatePasswordResetButtonState_Ck12(); // [CK12] Mở lại nút "Quên MK?" sau khi đăng xuất
 
         txtAgentId.Text = string.Empty;
         txtCommand.Text = string.Empty;
@@ -1031,6 +1035,7 @@ public partial class Form1 : AntdUI.Window
                         btnConnect.Enabled = true;
                         btnLogout.Enabled = false;
                     }
+                    UpdatePasswordResetButtonState_Ck12(); // [CK12] Mở lại nút "Quên MK?" khi phiên SSO hết hạn
                 });
                 return null;
             }
@@ -1064,6 +1069,7 @@ public partial class Form1 : AntdUI.Window
         _metricsClient.Dispose();
 
         _commandHistoryClient.Dispose(); // [CK05]
+        DisposePasswordResetResources_Ck12(); // [CK12] Giải phóng ToolTip của nút Quên mật khẩu
 
         try
         {
