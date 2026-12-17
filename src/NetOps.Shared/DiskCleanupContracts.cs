@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -124,3 +124,7 @@ public sealed class DiskCleanupProposalDto
     public string? RejectedReason { get; set; }
     public string? SummaryMessage { get; set; }
 }
+
+/// <summary>Yêu cầu duyệt hoặc từ chối đề xuất dọn Disk qua REST API (CK08/CK10).</summary>
+public sealed record ApproveDiskCleanupRequest(List<string>? SelectedTargetKeys = null);
+public sealed record RejectDiskCleanupRequest(string? Reason = null);

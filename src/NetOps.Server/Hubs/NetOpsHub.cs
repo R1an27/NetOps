@@ -80,6 +80,27 @@ public class NetOpsHub : Hub
             throw new HubException("Không tìm thấy định danh người gửi lệnh.");
 
         var agentId = request.AgentId.Trim();
+        var userId = Context.User.GetUserId(Context.UserIdentifier);
+        var actorRole = await _auth.ResolveRunRoleAsync(Context.User);
+
+        // Lá chắn CK08: chặn lệnh phá hủy hệ thống/ổ đĩa trước khi kiểm tra kết nối hay xếp hàng xuống Agent.
+        if (CommandGuard.GetBlockedReason(request.CommandText) is { } blockedReason)
+        {
+            await _commandHistory.RecordAuditOnlyAsync(
+                Context.User, actorRole, "CommandBlocked", "Agent", agentId,
+                outcome: "Blocked",
+                details: new
+                {
+                    reason = blockedReason,
+                    command = AuditDbExtensions.Truncate(
+                        CommandHistoryService.NormalizeCommand(request.CommandText), 512, string.Empty)
+                },
+                fallbackUserId: Context.UserIdentifier);
+            _logger.LogWarning("Đã chặn lệnh nguy hiểm gửi tới Agent {AgentId} bởi {UserId}: {Reason}",
+                agentId, userId, blockedReason);
+            throw new HubException($"Lệnh bị chặn bởi CommandGuard: {blockedReason}");
+        }
+
         if (!_connections.TryGetConnection(agentId, out var connection) || connection is null)
             throw new HubException("Không tìm thấy kết nối của Agent.");
 
@@ -93,8 +114,6 @@ public class NetOpsHub : Hub
         //   - Đủ dài để không bao giờ bị xóa nhầm khi lệnh hợp lệ còn đang chạy.
         //   - Đảm bảo tự dọn sạch RAM nếu Agent sập nguồn/mất mạng giữa chừng mà không kịp gửi gói IsCompleted = true.
         var commandId = Guid.NewGuid().ToString("N");
-        var userId = Context.User.GetUserId(Context.UserIdentifier);
-        var actorRole = await _auth.ResolveRunRoleAsync(Context.User);
         var route = _commandHistory.RegisterRoute(
             commandId, connection, Context.ConnectionId, userId, TimeSpan.FromSeconds(request.TimeoutSeconds + 60));
 

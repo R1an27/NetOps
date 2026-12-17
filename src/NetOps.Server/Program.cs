@@ -436,6 +436,7 @@ app.MapHub<NetOpsHub>("/hubs/netops")
 
 app.MapCommandHistoryEndpoints();
 app.MapAlertEndpoints();
+app.MapDiskCleanupEndpoints();
 
 await app.InitializeNetOpsDatabaseAsync();
 

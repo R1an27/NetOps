@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
@@ -49,7 +49,7 @@ public sealed class DiskCleanupCoordinator
     public async Task<DiskCleanupProposalDto> RequestDryRunScanAsync(
         string agentId,
         bool includeSystemTemp,
-        ClaimsPrincipal user,
+        ClaimsPrincipal? user,
         string actorRole,
         string? fallbackUserId,
         CancellationToken ct)
@@ -129,13 +129,13 @@ public sealed class DiskCleanupCoordinator
     public async Task<DiskCleanupProposalDto> ApproveAndExecuteAsync(
         Guid proposalId,
         List<string>? selectedTargetKeys,
-        ClaimsPrincipal user,
+        ClaimsPrincipal? user,
         string actorRole,
         string? fallbackUserId,
         CancellationToken ct)
     {
         var proposal = await GetProposalAsync(proposalId)
-            ?? throw new InvalidOperationException("Không tìm thấy đề xuất dọn dẹp ổ cứng.");
+            ?? throw new KeyNotFoundException("Không tìm thấy đề xuất dọn dẹp ổ cứng.");
 
         // Chặn thực thi lặp lại nếu đề xuất đã được xử lý (Approved / Completed / Rejected)
         if (!string.Equals(proposal.Status, "PendingApproval", StringComparison.OrdinalIgnoreCase))
@@ -156,13 +156,12 @@ public sealed class DiskCleanupCoordinator
 
         var approver = user.GetUserId(fallbackUserId);
         var approvedAt = DateTime.UtcNow;
-        proposal.Status = "Approved";
-        proposal.ApprovedBy = approver;
-        proposal.ApprovedAtUtc = approvedAt;
-
         var executionId = proposalId.ToString("N");
         var tcs = new TaskCompletionSource<DiskCleanupExecuteResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _pendingExecutions[executionId] = tcs;
+
+        // Giữ trạng thái PendingApproval trong lúc đợi Agent; tránh bị kẹt "Approved" nếu gửi SignalR hoặc timeout lỗi.
+        if (!_pendingExecutions.TryAdd(executionId, tcs))
+            throw new InvalidOperationException("Đề xuất đang được thực thi, vui lòng chờ.");
 
         try
         {
@@ -176,10 +175,20 @@ public sealed class DiskCleanupCoordinator
             // Giới hạn tối đa 60 giây cho thao tác xóa tệp rác trên Agent
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(60));
-            var execResult = await tcs.Task.WaitAsync(timeoutCts.Token);
+            DiskCleanupExecuteResult execResult;
+            try
+            {
+                execResult = await tcs.Task.WaitAsync(timeoutCts.Token);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new InvalidOperationException("Hết thời gian chờ kết quả dọn Disk từ Agent.");
+            }
 
             var completedAt = DateTime.UtcNow;
             proposal.Status = execResult.Success ? "Completed" : "Failed";
+            proposal.ApprovedBy = approver;
+            proposal.ApprovedAtUtc = approvedAt;
             proposal.DiskFreeBytesBefore = execResult.DiskFreeBytesBefore;
             proposal.DiskFreeBytesAfter = execResult.DiskFreeBytesAfter;
             proposal.ActualReclaimBytes = execResult.ActualReclaimBytes;
@@ -227,12 +236,15 @@ public sealed class DiskCleanupCoordinator
     public async Task<DiskCleanupProposalDto> RejectProposalAsync(
         Guid proposalId,
         string? reason,
-        ClaimsPrincipal user,
+        ClaimsPrincipal? user,
         string actorRole,
         string? fallbackUserId)
     {
+        if (_pendingExecutions.ContainsKey(proposalId.ToString("N")))
+            throw new InvalidOperationException("Đề xuất đang được thực thi, không thể từ chối lúc này.");
+
         var proposal = await GetProposalAsync(proposalId)
-            ?? throw new InvalidOperationException("Không tìm thấy đề xuất dọn dẹp ổ cứng.");
+            ?? throw new KeyNotFoundException("Không tìm thấy đề xuất dọn dẹp ổ cứng.");
 
         if (!string.Equals(proposal.Status, "PendingApproval", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"Đề xuất hiện ở trạng thái '{proposal.Status}'.");
@@ -253,6 +265,42 @@ public sealed class DiskCleanupCoordinator
         return proposal;
     }
 
+    public async Task<List<DiskCleanupProposalDto>> GetProposalsAsync(
+        string? agentId = null,
+        string? status = null,
+        int limit = 50,
+        CancellationToken ct = default)
+    {
+        var max = Math.Clamp(limit, 1, 100);
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetService<NetOpsDbContext>();
+            if (db is not null)
+            {
+                var query = db.DiskCleanupProposals.AsNoTracking();
+                if (!string.IsNullOrWhiteSpace(agentId))
+                    query = query.Where(x => x.AgentId == agentId.Trim());
+                if (!string.IsNullOrWhiteSpace(status))
+                    query = query.Where(x => x.Status == status);
+
+                var rows = await query.OrderByDescending(x => x.CreatedAtUtc).Take(max).ToListAsync(ct);
+                return rows.Select(MapToDto).ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không đọc được danh sách DiskCleanupProposal từ DB, dùng bộ nhớ tạm.");
+        }
+
+        IEnumerable<DiskCleanupProposalDto> mem = _memoryProposals.Values;
+        if (!string.IsNullOrWhiteSpace(agentId))
+            mem = mem.Where(x => string.Equals(x.AgentId, agentId.Trim(), StringComparison.Ordinal));
+        if (!string.IsNullOrWhiteSpace(status))
+            mem = mem.Where(x => string.Equals(x.Status, status, StringComparison.OrdinalIgnoreCase));
+        return mem.OrderByDescending(x => x.CreatedAtUtc).Take(max).ToList();
+    }
+
     private async Task<DiskCleanupProposalDto?> GetProposalAsync(Guid proposalId)
     {
         if (_memoryProposals.TryGetValue(proposalId, out var cached))
@@ -267,22 +315,7 @@ public sealed class DiskCleanupCoordinator
             var entity = await db.DiskCleanupProposals.AsNoTracking().FirstOrDefaultAsync(x => x.Id == proposalId);
             if (entity is null) return null;
 
-            var targets = JsonSerializer.Deserialize<List<DiskCleanupTargetDto>>(entity.DryRunTargetsJson) ?? new();
-            var dto = new DiskCleanupProposalDto
-            {
-                ProposalId = entity.Id,
-                AgentId = entity.AgentId,
-                Status = entity.Status,
-                DiskFreeBytesBefore = entity.DiskFreeBytesBefore,
-                DiskFreeBytesAfter = entity.DiskFreeBytesAfter,
-                EstimatedReclaimBytes = entity.EstimatedReclaimBytes,
-                ActualReclaimBytes = entity.ActualReclaimBytes,
-                Targets = targets,
-                CreatedAtUtc = entity.CreatedAtUtc,
-                ApprovedBy = entity.ApprovedBy,
-                ApprovedAtUtc = entity.ApprovedAtUtc,
-                RejectedReason = entity.RejectedReason
-            };
+            var dto = MapToDto(entity);
             _memoryProposals[proposalId] = dto;
             return dto;
         }
@@ -292,6 +325,22 @@ public sealed class DiskCleanupCoordinator
             return null;
         }
     }
+
+    private static DiskCleanupProposalDto MapToDto(DiskCleanupProposalEntity entity) => new()
+    {
+        ProposalId = entity.Id,
+        AgentId = entity.AgentId,
+        Status = entity.Status,
+        DiskFreeBytesBefore = entity.DiskFreeBytesBefore,
+        DiskFreeBytesAfter = entity.DiskFreeBytesAfter,
+        EstimatedReclaimBytes = entity.EstimatedReclaimBytes,
+        ActualReclaimBytes = entity.ActualReclaimBytes,
+        Targets = JsonSerializer.Deserialize<List<DiskCleanupTargetDto>>(entity.DryRunTargetsJson) ?? new(),
+        CreatedAtUtc = entity.CreatedAtUtc,
+        ApprovedBy = entity.ApprovedBy,
+        ApprovedAtUtc = entity.ApprovedAtUtc,
+        RejectedReason = entity.RejectedReason
+    };
 
     private async Task PersistProposalCreatedAsync(DiskCleanupProposalDto dto, DateTime now)
     {
