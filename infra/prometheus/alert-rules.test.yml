@@ -1,0 +1,92 @@
+rule_files:
+  - alert-rules.yml
+
+evaluation_interval: 10s
+
+tests:
+  - interval: 10s
+    input_series:
+      # Agent win-01: CPU 90% liên tục từ t=0s đến 50s rồi hạ về 40%; sau đó t=70s agent bị stale (age=35s) dù CPU vẫn 92%
+      - series: 'system_cpu_utilization_percent{host_id="win-01"}'
+        values: '90+0x5 40+0x1 92+0x4'
+      - series: 'netops_agent_last_heartbeat_age_seconds{host_id="win-01"}'
+        values: '2+0x7 35+0x3'
+      # Agent win-02: CPU 92% chỉ 20s rồi tụt (không đủ for: 30s), RAM total=0 (unavailable) không được bắn
+      - series: 'system_cpu_utilization_percent{host_id="win-02"}'
+        values: '92+0x2 30+0x8'
+      - series: 'system_memory_used_bytes{host_id="win-02"}'
+        values: '4000000000+0x10'
+      - series: 'system_memory_total_bytes{host_id="win-02"}'
+        values: '0+0x10'
+      - series: 'netops_agent_last_heartbeat_age_seconds{host_id="win-02"}'
+        values: '3+0x10'
+      # Agent lnx-01: offline sau 30s (age=31s tại t=30s..60s), reconnect tại t=70s (age=2s); Disk=5GB không bắn vì đang stale/offline
+      - series: 'netops_agent_last_heartbeat_age_seconds{host_id="lnx-01"}'
+        values: '5+0x2 31+0x3 2+0x4'
+      - series: 'system_disk_free_bytes{host_id="lnx-01"}'
+        values: '5368709120+0x10'
+      # Agent lnx-02: Disk = 5GB suốt 70s, age = 4s -> LowDiskSpace bắn ở t=60s
+      - series: 'system_disk_free_bytes{host_id="lnx-02"}'
+        values: '5368709120+0x10'
+      - series: 'netops_agent_last_heartbeat_age_seconds{host_id="lnx-02"}'
+        values: '4+0x10'
+
+    alert_rule_test:
+      # t=20s: win-01 & win-02 đều chưa đủ for: 30s
+      - eval_time: 20s
+        alertname: HighCpuUsage
+        exp_alerts: []
+      # t=30s: win-01 đạt đủ 30s -> Firing; win-02 đã hạ về 30% -> không Firing
+      - eval_time: 30s
+        alertname: HighCpuUsage
+        exp_alerts:
+          - exp_labels:
+              alertname: HighCpuUsage
+              host_id: win-01
+              metric_type: cpu_percent
+              severity: Warning
+              threshold: "85"
+            exp_annotations:
+              summary: "CPU trên win-01 đạt 90.0% (> 85%)"
+              value: "90.0"
+      # t=90s: win-01 có CPU=92% nhưng age=35s (Stale) -> KHÔNG được bắn cảnh báo quá tải giả
+      - eval_time: 90s
+        alertname: HighCpuUsage
+        exp_alerts: []
+      # Unavailable RAM (total=0) -> không bao giờ bắn HighRamUsage
+      - eval_time: 1m
+        alertname: HighRamUsage
+        exp_alerts: []
+      # AgentOffline (for: 0s) khi age > 30s: t=20s chưa bắn, t=30s (age=31) bắn ngay, t=60s (reconnect age=2) tự resolve
+      - eval_time: 20s
+        alertname: AgentOffline
+        exp_alerts: []
+      - eval_time: 30s
+        alertname: AgentOffline
+        exp_alerts:
+          - exp_labels:
+              alertname: AgentOffline
+              host_id: lnx-01
+              metric_type: agent_offline
+              severity: Critical
+              threshold: "30"
+            exp_annotations:
+              summary: "Agent lnx-01 mất kết nối 31s (> 30s)"
+              value: "31.0"
+      # t=70s: Agent lnx-01 reconnect (age=2s) -> AgentOffline tự resolve
+      - eval_time: 70s
+        alertname: AgentOffline
+        exp_alerts: []
+      # LowDiskSpace for: 60s -> lnx-02 (age<=30) bắn tại t=1m; lnx-01 không bắn tại t=1m vì vừa trải qua offline (age=31)
+      - eval_time: 1m
+        alertname: LowDiskSpace
+        exp_alerts:
+          - exp_labels:
+              alertname: LowDiskSpace
+              host_id: lnx-02
+              metric_type: disk_free_gb
+              severity: Critical
+              threshold: "10"
+            exp_annotations:
+              summary: "Disk trống trên lnx-02 còn 5.00 GB (< 10 GB)"
+              value: "5.00"

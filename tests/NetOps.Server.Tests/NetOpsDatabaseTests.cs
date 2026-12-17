@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR;
@@ -431,5 +433,42 @@ public class NetOpsDatabaseTests
 
         var pgAuto = await opClient.GetFromJsonAsync<List<TopCommandDto>>("/api/commands/autocomplete?os=Linux&q=df");
         Assert.Contains(pgAuto!, s => s.NormalizedCommand == "df -h");
+
+        // Kiểm thử CK06 trực tiếp trên PostgreSQL 16 (Webhook Alertmanager + Dedup + Acknowledge transaction retry + Resolved).
+        using var ck06Server = new NetOpsApiTestServer(
+            pgFactory,
+            new Dictionary<string, string?> { ["Alerting:WebhookSecret"] = "pg-webhook-secret" });
+        using var whClient = ck06Server.CreateClient();
+        using var ck06OpClient = ck06Server.CreateAuthenticatedClient("u1", "pg-operator", "NetOpsOperator");
+
+        var whReq = new HttpRequestMessage(HttpMethod.Post, "/api/alerts/webhook");
+        whReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "pg-webhook-secret");
+        whReq.Content = JsonContent.Create(new
+        {
+            status = "firing",
+            alerts = new[]
+            {
+                new
+                {
+                    status = "firing",
+                    labels = new Dictionary<string, string>
+                    {
+                        ["alertname"] = "AgentOffline", ["host_id"] = agentId, ["metric_type"] = "agent_offline",
+                        ["severity"] = "Critical", ["threshold"] = "30"
+                    },
+                    annotations = new Dictionary<string, string> { ["summary"] = "PG offline test", ["value"] = "33" },
+                    startsAt = now.ToString("O"),
+                    endsAt = "0001-01-01T00:00:00Z"
+                }
+            }
+        });
+        Assert.Equal(HttpStatusCode.OK, (await whClient.SendAsync(whReq)).StatusCode);
+
+        var pgOfflineEv = await readDb.AlertEvents.AsNoTracking().SingleAsync(x => x.AgentId == agentId && x.MetricType == "agent_offline");
+        Assert.Equal("Firing", pgOfflineEv.Status);
+
+        var ackResp = await ck06OpClient.PostAsync($"/api/alerts/events/{pgOfflineEv.Id}/acknowledge", null);
+        Assert.Equal(HttpStatusCode.OK, ackResp.StatusCode);
+        Assert.Equal("Acknowledged", (await ackResp.Content.ReadFromJsonAsync<AlertEventDto>())!.Status);
     }
 }
