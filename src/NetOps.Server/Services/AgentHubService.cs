@@ -16,13 +16,14 @@ public class AgentHubService : Hub
     // [BỔ SUNG - CK07] Bộ điều phối nhận kết quả quét Dry-run và kết quả dọn rác thực tế từ Agent
     private readonly DiskCleanupCoordinator _diskCleanupCoordinator;
 
-
+    private readonly LogIngestionService _logIngestionService;
     public AgentHubService(
         AgentConnectionManager connectionManager,
         IAgentRegistryStore agentRegistryStore,
         IHubContext<NetOpsHub> desktopHubContext,
         CommandHistoryService commandHistory,
         DiskCleanupCoordinator diskCleanupCoordinator, // [BỔ SUNG - CK07] Tiêm dịch vụ điều phối HITL Runbook
+        LogIngestionService logIngestionService,
         ILogger<AgentHubService> logger)
     {
         _connectionManager = connectionManager;
@@ -30,7 +31,24 @@ public class AgentHubService : Hub
         _desktopHubContext = desktopHubContext;
         _commandHistory = commandHistory;
         _diskCleanupCoordinator = diskCleanupCoordinator; // [BỔ SUNG - CK07] Gán vào biến thành viên
+        _logIngestionService = logIngestionService;
         _logger = logger;
+    }
+    /// <summary>
+    /// [BỔ SUNG - CK09] Nhận batch log WARN/ERROR và log đăng nhập SSH từ Agent.
+    /// </summary>
+    public async Task SubmitAgentLogs(SubmitAgentLogsRequest? request)
+    {
+        if (request is null
+            || Context.Items["AgentId"] is not string agentId
+            || (!string.IsNullOrWhiteSpace(request.AgentId) && request.AgentId != agentId)
+            || !_connectionManager.TryGetConnection(agentId, out var active)
+            || active?.ConnectionId != Context.ConnectionId)
+        {
+            throw new HubException("Phiên Agent không hợp lệ hoặc đã hết hiệu lực.");
+        }
+
+        await _logIngestionService.IngestAsync(agentId, request.Entries, Context.ConnectionAborted);
     }
 
     public async Task<RegisterAgentResponse> Register(RegisterAgentRequest? info)
