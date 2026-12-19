@@ -1,0 +1,2040 @@
+    // === [CK10] START ===
+// File: OperationsCenterForm.cs
+// Vai trò: Trung tâm điều khiển Cảnh báo (CK06), Duyệt dọn Disk HITL (CK08/CK07) và khung Placeholder Logs (CK09 - Đợt 2).
+// Lưu ý: File này đã dựng sẵn toàn bộ giao diện (UI) bằng AntdUI đồng bộ DPI + các hàm stub đánh dấu "// TODO [CK10]"
+//        để bạn tự nối từng bước logic (Phân quyền Role JWT, REST API Client, SignalR realtime, thao tác HITL).
+
+using System.ComponentModel;
+using Microsoft.AspNetCore.SignalR.Client;
+using NetOps.Shared;
+
+namespace NetOps.Desktop;
+
+/// <summary>
+/// [CK10] 3 phân hệ điều hướng trong Trung tâm điều khiển (Đợt 1 hoàn thiện Alerts & DiskCleanup; Logs chờ Đợt 2 - CK09).
+/// </summary>
+public enum OperationsSectionCk10
+{
+    Alerts,
+    DiskCleanup,
+    Logs
+}
+
+/// <summary>
+/// [CK10] Cửa sổ Trung tâm điều khiển Cảnh báo, Duyệt dọn Disk & Placeholder Logs.
+/// </summary>
+public class OperationsCenterForm : AntdUI.Window
+{
+    // [CK10] Ngữ cảnh được truyền từ Form1 (nullable để có thể mở kiểm tra UI độc lập)
+    private readonly HubConnection? _hubConnectionCk10; // [CK10]
+    private readonly Func<CancellationToken, Task<string?>>? _getValidTokenAsyncCk10; // [CK10]
+    private readonly Func<string?>? _getCurrentAccessTokenCk10; // [CK10]
+    private readonly Func<IReadOnlyList<AgentSummary>>? _getKnownAgentsCk10; // [CK10]
+    private readonly string? _serverBaseUrlCk10; // [CK10]
+
+    // [CK10] Biến trạng thái UI (sẽ dùng khi nối logic ở Bước 1-4)
+    private OperationsSectionCk10 _activeSectionCk10 = OperationsSectionCk10.Alerts; // [CK10]
+    private AlertEventDto? _selectedAlertCk10; // [CK10]
+    private DiskCleanupProposalDto? _selectedProposalCk10; // [CK10]
+    private int _alertsCurrentPageCk10 = 1; // [CK10]
+    private int _alertsTotalPagesCk10 = 1; // [CK10]
+    private int _unreadRealtimeAlertsCk10; // [CK10]
+    private bool _canRunOperationsCk10; // [CK10]
+    private const int AlertsPageSizeCk10 = 20; // [CK10]
+
+    // [CK10] Header & khung điều hướng chính (Sidebar trái + Nội dung phải + Footer)
+    private AntdUI.PageHeader titleBarCk10 = null!; // [CK10]
+    private AntdUI.Panel pnlNavSidebarCk10 = null!; // [CK10]
+    private AntdUI.Label lblNavHeadingCk10 = null!; // [CK10]
+    private AntdUI.Button btnNavAlertsCk10 = null!; // [CK10]
+    private AntdUI.Badge badgeNavAlertDotCk10 = null!; // [CK10]
+    private AntdUI.Button btnNavDiskCleanupCk10 = null!; // [CK10]
+    private AntdUI.Button btnNavLogsCk10 = null!; // [CK10]
+    private AntdUI.Panel pnlRoleCardCk10 = null!; // [CK10]
+    private AntdUI.Label lblSidebarRoleTitleCk10 = null!; // [CK10]
+    private AntdUI.Badge badgeSidebarRoleCk10 = null!; // [CK10]
+    private AntdUI.Label lblSidebarRoleDescCk10 = null!; // [CK10]
+    private Panel pnlSectionHostCk10 = null!; // [CK10]
+
+    // [CK10] Màn hình 1: Quản lý Cảnh báo (Alerts - nối CK06)
+    private Panel pnlAlertsSectionCk10 = null!; // [CK10]
+    private AntdUI.Panel pnlAlertsBannerCk10 = null!; // [CK10]
+    private AntdUI.Badge badgeAlertsRealtimeCk10 = null!; // [CK10]
+    private AntdUI.Label lblAlertsRoleHintCk10 = null!; // [CK10]
+    private TableLayoutPanel pnlAlertsKpiRowCk10 = null!; // [CK10]
+    private AntdUI.Label lblKpiFiringCountCk10 = null!; // [CK10]
+    private AntdUI.Label lblKpiAckCountCk10 = null!; // [CK10]
+    private AntdUI.Label lblKpiRulesCountCk10 = null!; // [CK10]
+    private AntdUI.Panel pnlAlertsFilterCk10 = null!; // [CK10]
+    private AntdUI.Input txtAlertAgentFilterCk10 = null!; // [CK10]
+    private AntdUI.Select selAlertStatusFilterCk10 = null!; // [CK10]
+    private AntdUI.Select selAlertSeverityFilterCk10 = null!; // [CK10]
+    private AntdUI.Select selAlertMetricFilterCk10 = null!; // [CK10]
+    private AntdUI.Button btnRefreshAlertsCk10 = null!; // [CK10]
+    private AntdUI.Panel pnlAlertEventsCardCk10 = null!; // [CK10]
+    private AntdUI.Label lblAlertEventsSummaryCk10 = null!; // [CK10]
+    private AntdUI.Button btnAcknowledgeAlertCk10 = null!; // [CK10]
+    private AntdUI.Button btnAlertsPrevPageCk10 = null!; // [CK10]
+    private AntdUI.Label lblAlertsPageInfoCk10 = null!; // [CK10]
+    private AntdUI.Button btnAlertsNextPageCk10 = null!; // [CK10]
+    private AntdUI.Table tblAlertEventsCk10 = null!; // [CK10]
+    private TableLayoutPanel pnlAlertBottomGridCk10 = null!; // [CK10]
+    private AntdUI.Panel pnlAlertDetailCardCk10 = null!; // [CK10]
+    private AntdUI.Label lblAlertDetailTitleCk10 = null!; // [CK10]
+    private TextBox txtAlertDetailCk10 = null!; // [CK10]
+    private AntdUI.Panel pnlAlertRulesCardCk10 = null!; // [CK10]
+    private AntdUI.Label lblAlertRulesSummaryCk10 = null!; // [CK10]
+    private AntdUI.Table tblAlertRulesCk10 = null!; // [CK10]
+
+    // [CK10] Màn hình 2: Duyệt lịch dọn Disk (Disk Cleanup HITL - nối CK08 & CK07)
+    private Panel pnlDiskSectionCk10 = null!; // [CK10]
+    private AntdUI.Panel pnlDiskBannerCk10 = null!; // [CK10]
+    private AntdUI.Label lblDiskPermissionBannerCk10 = null!; // [CK10]
+    private AntdUI.Panel pnlDiskFilterCk10 = null!; // [CK10]
+    private AntdUI.Input txtDiskAgentFilterCk10 = null!; // [CK10]
+    private AntdUI.Select selDiskStatusFilterCk10 = null!; // [CK10]
+    private AntdUI.Button btnRefreshProposalsCk10 = null!; // [CK10]
+    private AntdUI.Select selDryRunAgentCk10 = null!; // [CK10]
+    private AntdUI.Button btnNewDryRunScanCk10 = null!; // [CK10]
+    private AntdUI.Panel pnlProposalsCardCk10 = null!; // [CK10]
+    private AntdUI.Label lblProposalsSummaryCk10 = null!; // [CK10]
+    private AntdUI.Table tblDiskProposalsCk10 = null!; // [CK10]
+    private AntdUI.Panel pnlProposalDetailCardCk10 = null!; // [CK10]
+    private AntdUI.Label lblDiskFreeBeforeValCk10 = null!; // [CK10]
+    private AntdUI.Label lblDiskEstReclaimValCk10 = null!; // [CK10]
+    private AntdUI.Label lblDiskActualReclaimValCk10 = null!; // [CK10]
+    private CheckedListBox clbProposalTargetsCk10 = null!; // [CK10]
+    private AntdUI.Label lblDiskScheduleNoteCk10 = null!; // [CK10]
+    private AntdUI.Label lblProposalMetaCk10 = null!; // [CK10]
+    private AntdUI.Input txtRejectReasonCk10 = null!; // [CK10]
+    private AntdUI.Button btnApproveProposalCk10 = null!; // [CK10]
+    private AntdUI.Button btnRejectProposalCk10 = null!; // [CK10]
+
+    // [CK10] Màn hình 3: Placeholder Logs tối giản (chờ tích hợp backend CK09 ở Đợt 2)
+    private Panel pnlLogsSectionCk10 = null!; // [CK10]
+    private AntdUI.Panel pnlLogsPlaceholderCardCk10 = null!; // [CK10]
+    private AntdUI.Badge badgeLogsStatusCk10 = null!; // [CK10]
+    private AntdUI.Label lblLogsPlaceholderTitleCk10 = null!; // [CK10]
+    private AntdUI.Label lblLogsPlaceholderDescCk10 = null!; // [CK10]
+
+    // [CK10] Thanh trạng thái & nút đóng cửa sổ
+    private TableLayoutPanel pnlOpsFooterCk10 = null!; // [CK10]
+    private AntdUI.Label lblOpsStatusCk10 = null!; // [CK10]
+    private AntdUI.Button btnCloseOpsCenterCk10 = null!; // [CK10]
+
+    // [CK10] Hàm hỗ trợ scale kích thước theo DPI màn hình (chuẩn 96 DPI)
+    private int S(int px) => (int)Math.Round(px * (DeviceDpi / 96F)); // [CK10]
+    private float SF(float px) => px * (DeviceDpi / 96F); // [CK10]
+
+    public OperationsCenterForm(
+        HubConnection? hubConnection = null,
+        Func<CancellationToken, Task<string?>>? getValidTokenAsync = null,
+        Func<string?>? getCurrentAccessToken = null,
+        Func<IReadOnlyList<AgentSummary>>? getKnownAgents = null,
+        string? serverBaseUrl = null)
+    {
+        _hubConnectionCk10 = hubConnection;
+        _getValidTokenAsyncCk10 = getValidTokenAsync;
+        _getCurrentAccessTokenCk10 = getCurrentAccessToken;
+        _getKnownAgentsCk10 = getKnownAgents;
+        _serverBaseUrlCk10 = serverBaseUrl;
+
+        InitializeFormProperties_Ck10();
+        BuildLayout_Ck10();
+        ConfigureTables_Ck10();
+        WireUiEvents_Ck10();
+        UpdateActionButtonsState_Ck10();
+    }
+
+    // [CK10] Đọc và cho phép Form1 biết cửa sổ đang mở
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public OperationsSectionCk10 ActiveSectionCk10 => _activeSectionCk10; // [CK10]
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        InitializeApiClient_Ck10();
+        PopulateKnownAgentsForDryRun_Ck10();
+        ApplyRolePermissions_Ck10();
+        SwitchSection_Ck10(_activeSectionCk10);
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        DisposeApiClient_Ck10();
+        base.OnFormClosed(e);
+    }
+
+    // [CK10] Thuộc tính Form đồng bộ với Form1, CommandOutputCompareForm & ForgotPasswordForm
+    private void InitializeFormProperties_Ck10()
+    {
+        AutoScaleDimensions = new SizeF(96F, 96F);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        AutoHandDpi = false;
+        DisableTheme = true;
+        FormBorderStyle = FormBorderStyle.None;
+        Name = "OperationsCenterForm";
+        Text = "NetOps | Trung tâm điều khiển (CK10)";
+        ClientSize = new Size(S(1220), S(760));
+        MinimumSize = new Size(S(1020), S(650));
+        StartPosition = FormStartPosition.CenterParent;
+        ShowInTaskbar = false;
+        Font = new Font("Segoe UI", 9.5F);
+        BackColor = Color.FromArgb(243, 246, 250);
+        ForeColor = Color.FromArgb(21, 35, 57);
+    }
+
+    // [CK10] Dựng bố cục tổng thể: PageHeader (#101C30) + Body (Sidebar 3 mục | Host nội dung) + Footer
+    private void BuildLayout_Ck10()
+    {
+        var shellLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            ColumnCount = 1,
+            RowCount = 2,
+            BackColor = Color.FromArgb(243, 246, 250)
+        };
+        shellLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(54F)));
+        shellLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        titleBarCk10 = new AntdUI.PageHeader
+        {
+            Name = "titleBarCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Text = "NetOps",
+            SubText = "/  Operations Center · Cảnh báo, Duyệt dọn Disk & Logs (CK10)",
+            Font = new Font("Segoe UI", 13F, FontStyle.Bold),
+            SubFont = new Font("Segoe UI", 9F),
+            BackColor = Color.FromArgb(16, 28, 48),
+            ForeColor = Color.FromArgb(241, 245, 249),
+            ColorScheme = AntdUI.TAMode.Dark,
+            ShowIcon = true,
+            IconSvg = "<svg viewBox=\"0 0 32 32\" xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"32\" height=\"32\" rx=\"9\" fill=\"#2563EB\"/><path d=\"M16 6 6 24h20L16 6zm0 6.5 4.8 8.5h-9.6L16 12.5z\" fill=\"#FFFFFF\"/></svg>",
+            IconRatio = 0.65F,
+            ShowButton = true,
+            UseForeColorDrawIcons = true,
+            MinimizeBox = false,
+            Padding = new Padding(S(20), 0, 0, 0)
+        };
+
+        var workspaceRoot = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            Margin = new Padding(0),
+            Padding = new Padding(S(16), S(14), S(16), S(12)),
+            BackColor = Color.FromArgb(243, 246, 250)
+        };
+        workspaceRoot.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        workspaceRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(40F)));
+
+        var mainSplitLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 3,
+            RowCount = 1,
+            Margin = new Padding(0, 0, 0, S(8)),
+            BackColor = Color.Transparent
+        };
+        mainSplitLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(226F)));
+        mainSplitLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(14F)));
+        mainSplitLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        mainSplitLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        pnlSectionHostCk10 = new Panel
+        {
+            Name = "pnlSectionHostCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            BackColor = Color.Transparent
+        };
+
+        pnlAlertsSectionCk10 = BuildAlertsSection_Ck10();
+        pnlDiskSectionCk10 = BuildDiskSection_Ck10();
+        pnlLogsSectionCk10 = BuildLogsPlaceholderSection_Ck10();
+
+        pnlSectionHostCk10.Controls.Add(pnlLogsSectionCk10);
+        pnlSectionHostCk10.Controls.Add(pnlDiskSectionCk10);
+        pnlSectionHostCk10.Controls.Add(pnlAlertsSectionCk10);
+
+        mainSplitLayout.Controls.Add(BuildSidebar_Ck10(), 0, 0);
+        mainSplitLayout.Controls.Add(pnlSectionHostCk10, 2, 0);
+
+        workspaceRoot.Controls.Add(mainSplitLayout, 0, 0);
+        workspaceRoot.Controls.Add(BuildFooterBar_Ck10(), 0, 1);
+
+        shellLayout.Controls.Add(titleBarCk10, 0, 0);
+        shellLayout.Controls.Add(workspaceRoot, 0, 1);
+        Controls.Add(shellLayout);
+    }
+
+    // [CK10] Thanh điều hướng 3 phân hệ bên trái & thẻ hiển thị phân quyền hiện tại
+    private Control BuildSidebar_Ck10()
+    {
+        pnlNavSidebarCk10 = new AntdUI.Panel
+        {
+            Name = "pnlNavSidebarCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Padding = new Padding(S(12), S(14), S(12), S(12)),
+            Back = Color.White,
+            Radius = 10,
+            BorderWidth = 1F,
+            BorderColor = Color.FromArgb(220, 228, 238)
+        };
+
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 7,
+            Margin = new Padding(0),
+            BackColor = Color.White
+        };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(24F)));  // Heading
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(42F)));  // Nav 1: Alerts
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(26F)));  // Alert realtime badge
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(42F)));  // Nav 2: Disk Cleanup
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(42F)));  // Nav 3: Logs (Đợt 2)
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));      // Spacer
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(116F))); // Role Card
+
+        lblNavHeadingCk10 = new AntdUI.Label
+        {
+            Name = "lblNavHeadingCk10",
+            Text = "ĐIỀU HƯỚNG (CK10)",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(S(4), 0, 0, S(4)),
+            Font = new Font("Segoe UI", 8F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(100, 116, 139),
+            TextMultiLine = false
+        };
+
+        btnNavAlertsCk10 = CreateNavButton_Ck10("btnNavAlertsCk10", "1. Cảnh báo (Alerts)");
+        btnNavDiskCleanupCk10 = CreateNavButton_Ck10("btnNavDiskCleanupCk10", "2. Duyệt dọn Disk");
+        btnNavLogsCk10 = CreateNavButton_Ck10("btnNavLogsCk10", "3. Logs (Đợt 2)");
+
+        badgeNavAlertDotCk10 = new AntdUI.Badge
+        {
+            Name = "badgeNavAlertDotCk10",
+            Text = "0 cảnh báo mới",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(S(8), 0, 0, S(4)),
+            Font = new Font("Segoe UI", 8.25F),
+            ForeColor = Color.FromArgb(100, 116, 139),
+            State = AntdUI.TState.Default,
+            Gap = 5,
+            DotRatio = 0.25F
+        };
+
+        pnlRoleCardCk10 = new AntdUI.Panel
+        {
+            Name = "pnlRoleCardCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Padding = new Padding(S(10), S(8), S(10), S(8)),
+            Back = Color.FromArgb(248, 250, 253),
+            Radius = 8,
+            BorderWidth = 1F,
+            BorderColor = Color.FromArgb(220, 228, 238)
+        };
+
+        var roleLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 3,
+            Margin = new Padding(0),
+            BackColor = Color.FromArgb(248, 250, 253)
+        };
+        roleLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(18F)));
+        roleLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(22F)));
+        roleLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        lblSidebarRoleTitleCk10 = new AntdUI.Label
+        {
+            Name = "lblSidebarRoleTitleCk10",
+            Text = "PHÂN QUYỀN HIỆN TẠI",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 7.5F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(100, 116, 139),
+            TextMultiLine = false
+        };
+
+        badgeSidebarRoleCk10 = new AntdUI.Badge
+        {
+            Name = "badgeSidebarRoleCk10",
+            Text = "Chưa đọc Role",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(21, 35, 57),
+            State = AntdUI.TState.Default,
+            Gap = 5,
+            DotRatio = 0.25F
+        };
+
+        lblSidebarRoleDescCk10 = new AntdUI.Label
+        {
+            Name = "lblSidebarRoleDescCk10",
+            Text = "Hoàn thành Bước 1 để đọc role từ JWT Access Token.",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, S(2), 0, 0),
+            Font = new Font("Segoe UI", 8F),
+            ForeColor = Color.FromArgb(95, 112, 135),
+            TextMultiLine = true
+        };
+
+        roleLayout.Controls.Add(lblSidebarRoleTitleCk10, 0, 0);
+        roleLayout.Controls.Add(badgeSidebarRoleCk10, 0, 1);
+        roleLayout.Controls.Add(lblSidebarRoleDescCk10, 0, 2);
+        pnlRoleCardCk10.Controls.Add(roleLayout);
+
+        layout.Controls.Add(lblNavHeadingCk10, 0, 0);
+        layout.Controls.Add(btnNavAlertsCk10, 0, 1);
+        layout.Controls.Add(badgeNavAlertDotCk10, 0, 2);
+        layout.Controls.Add(btnNavDiskCleanupCk10, 0, 3);
+        layout.Controls.Add(btnNavLogsCk10, 0, 4);
+        layout.Controls.Add(pnlRoleCardCk10, 0, 6);
+
+        pnlNavSidebarCk10.Controls.Add(layout);
+        return pnlNavSidebarCk10;
+    }
+
+    // [CK10] Tạo nút điều hướng sidebar theo mẫu AgentsForm
+    private AntdUI.Button CreateNavButton_Ck10(string name, string text) => new()
+    {
+        Name = name,
+        Text = text,
+        Dock = DockStyle.Fill,
+        Margin = new Padding(0, S(2), 0, S(4)),
+        Radius = 7,
+        Cursor = Cursors.Hand,
+        BorderWidth = 1F,
+        DefaultBack = Color.White,
+        DefaultBorderColor = Color.FromArgb(220, 228, 238),
+        ForeColor = Color.FromArgb(90, 108, 132),
+        BackHover = Color.FromArgb(246, 248, 252),
+        Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+        TextAlign = ContentAlignment.MiddleLeft
+    };
+
+    // [CK10] Màn hình 1: Quản lý Cảnh báo (Alerts · nối CK06)
+    private Panel BuildAlertsSection_Ck10()
+    {
+        var section = new Panel
+        {
+            Name = "pnlAlertsSectionCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            BackColor = Color.Transparent
+        };
+
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 5,
+            Margin = new Padding(0),
+            BackColor = Color.Transparent
+        };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(38F)));  // Banner realtime & quyền
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(68F)));  // 3 thẻ KPI
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(52F)));  // Thanh bộ lọc
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 58F));       // Bảng sự kiện cảnh báo
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 42F));       // Chi tiết sự kiện + Bảng rules Prometheus
+
+        // 1. Banner realtime + phân quyền
+        pnlAlertsBannerCk10 = new AntdUI.Panel
+        {
+            Name = "pnlAlertsBannerCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, S(6)),
+            Padding = new Padding(S(12), S(4), S(12), S(4)),
+            Back = Color.White,
+            Radius = 8,
+            BorderWidth = 1F,
+            BorderColor = Color.FromArgb(220, 228, 238)
+        };
+        var bannerLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = new Padding(0),
+            BackColor = Color.White
+        };
+        bannerLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(260F)));
+        bannerLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        bannerLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        badgeAlertsRealtimeCk10 = new AntdUI.Badge
+        {
+            Name = "badgeAlertsRealtimeCk10",
+            Text = "SignalR: Nhóm netops-alerts",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(51, 65, 85),
+            State = AntdUI.TState.Default,
+            Gap = 5,
+            DotRatio = 0.25F
+        };
+
+        lblAlertsRoleHintCk10 = new AntdUI.Label
+        {
+            Name = "lblAlertsRoleHintCk10",
+            Text = "Chế độ ReadMetrics xem sự kiện & rule; chỉ Admin/Operator (RunCommands) được bấm Acknowledge.",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 8.5F),
+            ForeColor = Color.FromArgb(95, 112, 135),
+            TextAlign = ContentAlignment.MiddleRight,
+            TextMultiLine = false,
+            AutoEllipsis = true
+        };
+
+        bannerLayout.Controls.Add(badgeAlertsRealtimeCk10, 0, 0);
+        bannerLayout.Controls.Add(lblAlertsRoleHintCk10, 1, 0);
+        pnlAlertsBannerCk10.Controls.Add(bannerLayout);
+
+        // 2. Hàng 3 thẻ KPI
+        pnlAlertsKpiRowCk10 = new TableLayoutPanel
+        {
+            Name = "pnlAlertsKpiRowCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, S(8)),
+            ColumnCount = 5,
+            RowCount = 1,
+            BackColor = Color.Transparent
+        };
+        pnlAlertsKpiRowCk10.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
+        pnlAlertsKpiRowCk10.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(10F)));
+        pnlAlertsKpiRowCk10.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
+        pnlAlertsKpiRowCk10.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(10F)));
+        pnlAlertsKpiRowCk10.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34F));
+        pnlAlertsKpiRowCk10.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        pnlAlertsKpiRowCk10.Controls.Add(
+            CreateKpiCard_Ck10("ĐANG BÁO ĐỘNG (FIRING)", "0", Color.FromArgb(220, 38, 38), out lblKpiFiringCountCk10), 0, 0);
+        pnlAlertsKpiRowCk10.Controls.Add(
+            CreateKpiCard_Ck10("ĐÃ TIẾP NHẬN (ACKNOWLEDGED)", "0", Color.FromArgb(217, 119, 6), out lblKpiAckCountCk10), 2, 0);
+        pnlAlertsKpiRowCk10.Controls.Add(
+            CreateKpiCard_Ck10("ALERT RULES (PROMETHEUS YAML)", "0", Color.FromArgb(37, 99, 235), out lblKpiRulesCountCk10), 4, 0);
+
+        // 3. Thanh lọc sự kiện
+        pnlAlertsFilterCk10 = new AntdUI.Panel
+        {
+            Name = "pnlAlertsFilterCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, S(8)),
+            Padding = new Padding(S(10), S(6), S(10), S(6)),
+            Back = Color.White,
+            Radius = 10,
+            BorderWidth = 1F,
+            BorderColor = Color.FromArgb(220, 228, 238)
+        };
+        var filterLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 5,
+            RowCount = 1,
+            Margin = new Padding(0),
+            BackColor = Color.White
+        };
+        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(145F)));
+        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(130F)));
+        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(158F)));
+        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(106F)));
+        filterLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        txtAlertAgentFilterCk10 = new AntdUI.Input
+        {
+            Name = "txtAlertAgentFilterCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, S(8), 0),
+            Radius = 7,
+            BorderColor = Color.FromArgb(207, 216, 229),
+            BorderActive = Color.FromArgb(37, 99, 235),
+            PlaceholderText = "Lọc theo Agent ID (để trống = tất cả)...",
+            PlaceholderColor = Color.FromArgb(121, 135, 155),
+            AllowClear = true
+        };
+
+        selAlertStatusFilterCk10 = new AntdUI.Select
+        {
+            Name = "selAlertStatusFilterCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, S(8), 0),
+            Radius = 7,
+            ListAutoWidth = false,
+            Text = "All"
+        };
+        selAlertStatusFilterCk10.Items.AddRange(new object[] { "All", "Firing", "Acknowledged", "Resolved" });
+        selAlertStatusFilterCk10.SelectedIndex = 0;
+
+        selAlertSeverityFilterCk10 = new AntdUI.Select
+        {
+            Name = "selAlertSeverityFilterCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, S(8), 0),
+            Radius = 7,
+            ListAutoWidth = false,
+            Text = "All"
+        };
+        selAlertSeverityFilterCk10.Items.AddRange(new object[] { "All", "Critical", "Warning", "Info" });
+        selAlertSeverityFilterCk10.SelectedIndex = 0;
+
+        selAlertMetricFilterCk10 = new AntdUI.Select
+        {
+            Name = "selAlertMetricFilterCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, S(8), 0),
+            Radius = 7,
+            ListAutoWidth = false,
+            Text = "All"
+        };
+        selAlertMetricFilterCk10.Items.AddRange(new object[]
+        {
+            "All", "cpu_percent", "memory_percent", "disk_free_gb", "agent_offline"
+        });
+        selAlertMetricFilterCk10.SelectedIndex = 0;
+
+        btnRefreshAlertsCk10 = new AntdUI.Button
+        {
+            Name = "btnRefreshAlertsCk10",
+            Text = "Tải lại",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Radius = 7,
+            Cursor = Cursors.Hand,
+            Type = AntdUI.TTypeMini.Primary,
+            BackColor = Color.FromArgb(37, 99, 235),
+            BackHover = Color.FromArgb(29, 78, 216),
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold)
+        };
+
+        filterLayout.Controls.Add(txtAlertAgentFilterCk10, 0, 0);
+        filterLayout.Controls.Add(selAlertStatusFilterCk10, 1, 0);
+        filterLayout.Controls.Add(selAlertSeverityFilterCk10, 2, 0);
+        filterLayout.Controls.Add(selAlertMetricFilterCk10, 3, 0);
+        filterLayout.Controls.Add(btnRefreshAlertsCk10, 4, 0);
+        pnlAlertsFilterCk10.Controls.Add(filterLayout);
+
+        // 4. Card bảng sự kiện cảnh báo
+        pnlAlertEventsCardCk10 = new AntdUI.Panel
+        {
+            Name = "pnlAlertEventsCardCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, S(8)),
+            Padding = new Padding(S(14), S(10), S(14), S(10)),
+            Back = Color.White,
+            Radius = 10,
+            BorderWidth = 1F,
+            BorderColor = Color.FromArgb(220, 228, 238)
+        };
+        var eventsCardLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            Margin = new Padding(0),
+            BackColor = Color.White
+        };
+        eventsCardLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(34F)));
+        eventsCardLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        var eventsToolbar = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 5,
+            RowCount = 1,
+            Margin = new Padding(0, 0, 0, S(6)),
+            BackColor = Color.White
+        };
+        eventsToolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        eventsToolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(192F)));
+        eventsToolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(74F)));
+        eventsToolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(92F)));
+        eventsToolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(72F)));
+        eventsToolbar.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        lblAlertEventsSummaryCk10 = new AntdUI.Label
+        {
+            Name = "lblAlertEventsSummaryCk10",
+            Text = "Sự kiện cảnh báo (0 bản ghi)",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(21, 35, 57),
+            TextMultiLine = false
+        };
+
+        btnAcknowledgeAlertCk10 = new AntdUI.Button
+        {
+            Name = "btnAcknowledgeAlertCk10",
+            Text = "Xác nhận (Acknowledge)",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, S(10), 0),
+            Radius = 6,
+            Cursor = Cursors.Hand,
+            BorderWidth = 1F,
+            DefaultBack = Color.FromArgb(254, 243, 199),
+            DefaultBorderColor = Color.FromArgb(253, 230, 138),
+            ForeColor = Color.FromArgb(180, 83, 9),
+            BackHover = Color.FromArgb(253, 230, 138),
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            Enabled = false
+        };
+
+        btnAlertsPrevPageCk10 = CreatePagerButton_Ck10("btnAlertsPrevPageCk10", "‹ Trước");
+        lblAlertsPageInfoCk10 = new AntdUI.Label
+        {
+            Name = "lblAlertsPageInfoCk10",
+            Text = "Trang 1 / 1",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 8.5F),
+            ForeColor = Color.FromArgb(100, 116, 139),
+            TextAlign = ContentAlignment.MiddleCenter,
+            TextMultiLine = false
+        };
+        btnAlertsNextPageCk10 = CreatePagerButton_Ck10("btnAlertsNextPageCk10", "Sau ›");
+
+        eventsToolbar.Controls.Add(lblAlertEventsSummaryCk10, 0, 0);
+        eventsToolbar.Controls.Add(btnAcknowledgeAlertCk10, 1, 0);
+        eventsToolbar.Controls.Add(btnAlertsPrevPageCk10, 2, 0);
+        eventsToolbar.Controls.Add(lblAlertsPageInfoCk10, 3, 0);
+        eventsToolbar.Controls.Add(btnAlertsNextPageCk10, 4, 0);
+
+        tblAlertEventsCk10 = new AntdUI.Table
+        {
+            Name = "tblAlertEventsCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            EmptyText = "Chưa có sự kiện cảnh báo nào. Kết nối Server và bấm Tải lại."
+        };
+
+        eventsCardLayout.Controls.Add(eventsToolbar, 0, 0);
+        eventsCardLayout.Controls.Add(tblAlertEventsCk10, 0, 1);
+        pnlAlertEventsCardCk10.Controls.Add(eventsCardLayout);
+
+        // 5. Hàng dưới: Trái = Chi tiết sự kiện đang chọn | Phải = Bảng Rule Prometheus (chỉ đọc)
+        pnlAlertBottomGridCk10 = new TableLayoutPanel
+        {
+            Name = "pnlAlertBottomGridCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            ColumnCount = 3,
+            RowCount = 1,
+            BackColor = Color.Transparent
+        };
+        pnlAlertBottomGridCk10.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42F));
+        pnlAlertBottomGridCk10.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(10F)));
+        pnlAlertBottomGridCk10.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58F));
+        pnlAlertBottomGridCk10.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        pnlAlertDetailCardCk10 = new AntdUI.Panel
+        {
+            Name = "pnlAlertDetailCardCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Padding = new Padding(S(12), S(10), S(12), S(10)),
+            Back = Color.White,
+            Radius = 10,
+            BorderWidth = 1F,
+            BorderColor = Color.FromArgb(220, 228, 238)
+        };
+        var detailLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            Margin = new Padding(0),
+            BackColor = Color.White
+        };
+        detailLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(26F)));
+        detailLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        lblAlertDetailTitleCk10 = new AntdUI.Label
+        {
+            Name = "lblAlertDetailTitleCk10",
+            Text = "Chi tiết sự kiện đang chọn",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(21, 35, 57),
+            TextMultiLine = false
+        };
+
+        var detailBoxHost = new Panel
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, S(4), 0, 0),
+            Padding = new Padding(S(8), S(6), S(8), S(6)),
+            BackColor = Color.FromArgb(248, 250, 253)
+        };
+        txtAlertDetailCk10 = new TextBox
+        {
+            Name = "txtAlertDetailCk10",
+            Dock = DockStyle.Fill,
+            BorderStyle = BorderStyle.None,
+            ReadOnly = true,
+            Multiline = true,
+            WordWrap = true,
+            ScrollBars = ScrollBars.Vertical,
+            BackColor = Color.FromArgb(248, 250, 253),
+            ForeColor = Color.FromArgb(51, 65, 85),
+            Font = new Font("Consolas", 9F),
+            Text = "Chọn một dòng sự kiện cảnh báo ở bảng trên để xem thông tin chi tiết."
+        };
+        detailBoxHost.Controls.Add(txtAlertDetailCk10);
+
+        detailLayout.Controls.Add(lblAlertDetailTitleCk10, 0, 0);
+        detailLayout.Controls.Add(detailBoxHost, 0, 1);
+        pnlAlertDetailCardCk10.Controls.Add(detailLayout);
+
+        pnlAlertRulesCardCk10 = new AntdUI.Panel
+        {
+            Name = "pnlAlertRulesCardCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Padding = new Padding(S(12), S(10), S(12), S(10)),
+            Back = Color.White,
+            Radius = 10,
+            BorderWidth = 1F,
+            BorderColor = Color.FromArgb(220, 228, 238)
+        };
+        var rulesLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            Margin = new Padding(0),
+            BackColor = Color.White
+        };
+        rulesLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(26F)));
+        rulesLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        lblAlertRulesSummaryCk10 = new AntdUI.Label
+        {
+            Name = "lblAlertRulesSummaryCk10",
+            Text = "Quy tắc cảnh báo (Chỉ đọc từ Prometheus YAML)",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(21, 35, 57),
+            TextMultiLine = false
+        };
+
+        tblAlertRulesCk10 = new AntdUI.Table
+        {
+            Name = "tblAlertRulesCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, S(4), 0, 0),
+            EmptyText = "Chưa tải danh sách Alert Rule từ Prometheus."
+        };
+
+        rulesLayout.Controls.Add(lblAlertRulesSummaryCk10, 0, 0);
+        rulesLayout.Controls.Add(tblAlertRulesCk10, 0, 1);
+        pnlAlertRulesCardCk10.Controls.Add(rulesLayout);
+
+        pnlAlertBottomGridCk10.Controls.Add(pnlAlertDetailCardCk10, 0, 0);
+        pnlAlertBottomGridCk10.Controls.Add(pnlAlertRulesCardCk10, 2, 0);
+
+        layout.Controls.Add(pnlAlertsBannerCk10, 0, 0);
+        layout.Controls.Add(pnlAlertsKpiRowCk10, 0, 1);
+        layout.Controls.Add(pnlAlertsFilterCk10, 0, 2);
+        layout.Controls.Add(pnlAlertEventsCardCk10, 0, 3);
+        layout.Controls.Add(pnlAlertBottomGridCk10, 0, 4);
+
+        section.Controls.Add(layout);
+        return section;
+    }
+
+    // [CK10] Màn hình 2: Duyệt lịch dọn Disk HITL (nối CK08 & CK07)
+    private Panel BuildDiskSection_Ck10()
+    {
+        var section = new Panel
+        {
+            Name = "pnlDiskSectionCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            BackColor = Color.Transparent,
+            Visible = false
+        };
+
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 4,
+            Margin = new Padding(0),
+            BackColor = Color.Transparent
+        };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(40F)));  // Banner quyền & giới hạn DTO
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(52F)));  // Thanh lọc & quét Dry-run mới
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 48F));       // Bảng danh sách đề xuất
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 52F));       // Chi tiết Dry-run & Thao tác HITL
+
+        // 1. Banner phân quyền & phạm vi contract thực tế
+        pnlDiskBannerCk10 = new AntdUI.Panel
+        {
+            Name = "pnlDiskBannerCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, S(6)),
+            Padding = new Padding(S(12), S(4), S(12), S(4)),
+            Back = Color.FromArgb(239, 246, 255),
+            Radius = 8,
+            BorderWidth = 1F,
+            BorderColor = Color.FromArgb(191, 219, 254)
+        };
+        lblDiskPermissionBannerCk10 = new AntdUI.Label
+        {
+            Name = "lblDiskPermissionBannerCk10",
+            Text = "HITL Disk Cleanup (CK08/CK07): Xem danh sách, duyệt chạy ngay hoặc từ chối (Endpoint yêu cầu quyền RunCommands; contract chưa hỗ trợ hẹn giờ chạy sau).",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(29, 78, 216),
+            TextMultiLine = false,
+            AutoEllipsis = true
+        };
+        pnlDiskBannerCk10.Controls.Add(lblDiskPermissionBannerCk10);
+
+        // 2. Thanh lọc & khởi tạo Dry-run mới
+        pnlDiskFilterCk10 = new AntdUI.Panel
+        {
+            Name = "pnlDiskFilterCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, S(8)),
+            Padding = new Padding(S(10), S(6), S(10), S(6)),
+            Back = Color.White,
+            Radius = 10,
+            BorderWidth = 1F,
+            BorderColor = Color.FromArgb(220, 228, 238)
+        };
+        var filterLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 5,
+            RowCount = 1,
+            Margin = new Padding(0),
+            BackColor = Color.White
+        };
+        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52F));
+        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(164F)));
+        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(96F)));
+        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48F));
+        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(148F)));
+        filterLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        txtDiskAgentFilterCk10 = new AntdUI.Input
+        {
+            Name = "txtDiskAgentFilterCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, S(8), 0),
+            Radius = 7,
+            BorderColor = Color.FromArgb(207, 216, 229),
+            BorderActive = Color.FromArgb(37, 99, 235),
+            PlaceholderText = "Lọc theo Agent ID...",
+            PlaceholderColor = Color.FromArgb(121, 135, 155),
+            AllowClear = true
+        };
+
+        selDiskStatusFilterCk10 = new AntdUI.Select
+        {
+            Name = "selDiskStatusFilterCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, S(8), 0),
+            Radius = 7,
+            ListAutoWidth = false,
+            Text = "All"
+        };
+        selDiskStatusFilterCk10.Items.AddRange(new object[]
+        {
+            "All", "PendingApproval", "Approved", "Completed", "Failed", "Rejected"
+        });
+        selDiskStatusFilterCk10.SelectedIndex = 0;
+
+        btnRefreshProposalsCk10 = new AntdUI.Button
+        {
+            Name = "btnRefreshProposalsCk10",
+            Text = "Tải lại",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, S(12), 0),
+            Radius = 7,
+            Cursor = Cursors.Hand,
+            Type = AntdUI.TTypeMini.Primary,
+            BackColor = Color.FromArgb(37, 99, 235),
+            BackHover = Color.FromArgb(29, 78, 216),
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold)
+        };
+
+        selDryRunAgentCk10 = new AntdUI.Select
+        {
+            Name = "selDryRunAgentCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, S(8), 0),
+            Radius = 7,
+            ListAutoWidth = false,
+            Text = "Chọn Agent để quét Dry-run..."
+        };
+
+        btnNewDryRunScanCk10 = new AntdUI.Button
+        {
+            Name = "btnNewDryRunScanCk10",
+            Text = "Quét Dry-run mới",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Radius = 7,
+            Cursor = Cursors.Hand,
+            BorderWidth = 1F,
+            DefaultBack = Color.FromArgb(240, 253, 244),
+            DefaultBorderColor = Color.FromArgb(187, 247, 208),
+            ForeColor = Color.FromArgb(21, 128, 61),
+            BackHover = Color.FromArgb(220, 252, 231),
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            Enabled = false
+        };
+
+        filterLayout.Controls.Add(txtDiskAgentFilterCk10, 0, 0);
+        filterLayout.Controls.Add(selDiskStatusFilterCk10, 1, 0);
+        filterLayout.Controls.Add(btnRefreshProposalsCk10, 2, 0);
+        filterLayout.Controls.Add(selDryRunAgentCk10, 3, 0);
+        filterLayout.Controls.Add(btnNewDryRunScanCk10, 4, 0);
+        pnlDiskFilterCk10.Controls.Add(filterLayout);
+
+        // 3. Card bảng danh sách đề xuất dọn Disk
+        pnlProposalsCardCk10 = new AntdUI.Panel
+        {
+            Name = "pnlProposalsCardCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, S(8)),
+            Padding = new Padding(S(14), S(10), S(14), S(10)),
+            Back = Color.White,
+            Radius = 10,
+            BorderWidth = 1F,
+            BorderColor = Color.FromArgb(220, 228, 238)
+        };
+        var proposalsLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            Margin = new Padding(0),
+            BackColor = Color.White
+        };
+        proposalsLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(28F)));
+        proposalsLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        lblProposalsSummaryCk10 = new AntdUI.Label
+        {
+            Name = "lblProposalsSummaryCk10",
+            Text = "Danh sách đề xuất dọn Disk (0 đề xuất)",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, S(4)),
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(21, 35, 57),
+            TextMultiLine = false
+        };
+
+        tblDiskProposalsCk10 = new AntdUI.Table
+        {
+            Name = "tblDiskProposalsCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            EmptyText = "Chưa có đề xuất dọn Disk. Bấm Tải lại hoặc chọn Agent để Quét Dry-run mới."
+        };
+
+        proposalsLayout.Controls.Add(lblProposalsSummaryCk10, 0, 0);
+        proposalsLayout.Controls.Add(tblDiskProposalsCk10, 0, 1);
+        pnlProposalsCardCk10.Controls.Add(proposalsLayout);
+
+        // 4. Card chi tiết Dry-run & Thao tác HITL
+        pnlProposalDetailCardCk10 = new AntdUI.Panel
+        {
+            Name = "pnlProposalDetailCardCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Padding = new Padding(S(14), S(10), S(14), S(10)),
+            Back = Color.White,
+            Radius = 10,
+            BorderWidth = 1F,
+            BorderColor = Color.FromArgb(220, 228, 238)
+        };
+        var detailGrid = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 3,
+            RowCount = 1,
+            Margin = new Padding(0),
+            BackColor = Color.White
+        };
+        detailGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58F));
+        detailGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(14F)));
+        detailGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42F));
+        detailGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        // Cột trái: 3 nhãn dung lượng + Danh sách thư mục whitelist (CheckedListBox)
+        var leftTargetsLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 3,
+            Margin = new Padding(0),
+            BackColor = Color.White
+        };
+        leftTargetsLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(26F)));
+        leftTargetsLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(22F)));
+        leftTargetsLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        var metricsStrip = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 3,
+            RowCount = 1,
+            Margin = new Padding(0),
+            BackColor = Color.White
+        };
+        metricsStrip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
+        metricsStrip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
+        metricsStrip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34F));
+        metricsStrip.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        lblDiskFreeBeforeValCk10 = new AntdUI.Label
+        {
+            Name = "lblDiskFreeBeforeValCk10",
+            Text = "Trống trước: —",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(30, 41, 59),
+            TextMultiLine = false
+        };
+        lblDiskEstReclaimValCk10 = new AntdUI.Label
+        {
+            Name = "lblDiskEstReclaimValCk10",
+            Text = "Dự kiến dọn: —",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(22, 163, 74),
+            TextMultiLine = false
+        };
+        lblDiskActualReclaimValCk10 = new AntdUI.Label
+        {
+            Name = "lblDiskActualReclaimValCk10",
+            Text = "Thực tế đã dọn: —",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(37, 99, 235),
+            TextMultiLine = false
+        };
+
+        metricsStrip.Controls.Add(lblDiskFreeBeforeValCk10, 0, 0);
+        metricsStrip.Controls.Add(lblDiskEstReclaimValCk10, 1, 0);
+        metricsStrip.Controls.Add(lblDiskActualReclaimValCk10, 2, 0);
+
+        var lblWhitelistTitle = new AntdUI.Label
+        {
+            Text = "Thư mục Whitelist (Targets từ Dry-run — tích chọn mục cho phép dọn khi PendingApproval):",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(95, 112, 135),
+            TextMultiLine = false,
+            AutoEllipsis = true
+        };
+
+        clbProposalTargetsCk10 = new CheckedListBox
+        {
+            Name = "clbProposalTargetsCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, S(4), 0, 0),
+            CheckOnClick = true,
+            Font = new Font("Consolas", 9F),
+            BackColor = Color.FromArgb(248, 250, 253),
+            ForeColor = Color.FromArgb(21, 35, 57),
+            BorderStyle = BorderStyle.FixedSingle
+        };
+
+        leftTargetsLayout.Controls.Add(metricsStrip, 0, 0);
+        leftTargetsLayout.Controls.Add(lblWhitelistTitle, 0, 1);
+        leftTargetsLayout.Controls.Add(clbProposalTargetsCk10, 0, 2);
+
+        // Cột phải: Ghi chú lịch chạy + Metadata đề xuất + Lý do từ chối + Nút Approve/Reject
+        var rightActionLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 4,
+            Margin = new Padding(0),
+            BackColor = Color.White
+        };
+        rightActionLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(36F)));
+        rightActionLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        rightActionLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(38F)));
+        rightActionLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(40F)));
+
+        lblDiskScheduleNoteCk10 = new AntdUI.Label
+        {
+            Name = "lblDiskScheduleNoteCk10",
+            Text = "Thời điểm chạy: Chạy ngay sau khi duyệt (chờ Scheduler backend cho hẹn giờ).",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Italic),
+            ForeColor = Color.FromArgb(180, 83, 9),
+            TextMultiLine = true
+        };
+
+        lblProposalMetaCk10 = new AntdUI.Label
+        {
+            Name = "lblProposalMetaCk10",
+            Text = "Chọn một đề xuất ở bảng trên để xem thông tin phê duyệt HITL.",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, S(4), 0, S(6)),
+            Font = new Font("Segoe UI", 8.75F),
+            ForeColor = Color.FromArgb(51, 65, 85),
+            TextMultiLine = true
+        };
+
+        txtRejectReasonCk10 = new AntdUI.Input
+        {
+            Name = "txtRejectReasonCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, S(6)),
+            Radius = 7,
+            BorderColor = Color.FromArgb(207, 216, 229),
+            BorderActive = Color.FromArgb(37, 99, 235),
+            PlaceholderText = "Nhập lý do từ chối (tùy chọn khi bấm Reject)...",
+            PlaceholderColor = Color.FromArgb(121, 135, 155),
+            AllowClear = true
+        };
+
+        var actionButtonsRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = new Padding(0),
+            BackColor = Color.White
+        };
+        actionButtonsRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55F));
+        actionButtonsRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45F));
+        actionButtonsRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        btnApproveProposalCk10 = new AntdUI.Button
+        {
+            Name = "btnApproveProposalCk10",
+            Text = "Duyệt & Dọn ngay",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, S(8), 0),
+            Radius = 7,
+            Cursor = Cursors.Hand,
+            Type = AntdUI.TTypeMini.Primary,
+            BackColor = Color.FromArgb(22, 163, 74),
+            BackHover = Color.FromArgb(21, 128, 61),
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            Enabled = false
+        };
+
+        btnRejectProposalCk10 = new AntdUI.Button
+        {
+            Name = "btnRejectProposalCk10",
+            Text = "Từ chối (Reject)",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Radius = 7,
+            Cursor = Cursors.Hand,
+            BorderWidth = 1F,
+            DefaultBack = Color.FromArgb(254, 242, 242),
+            DefaultBorderColor = Color.FromArgb(254, 202, 202),
+            ForeColor = Color.FromArgb(185, 28, 28),
+            BackHover = Color.FromArgb(254, 226, 226),
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            Enabled = false
+        };
+
+        actionButtonsRow.Controls.Add(btnApproveProposalCk10, 0, 0);
+        actionButtonsRow.Controls.Add(btnRejectProposalCk10, 1, 0);
+
+        rightActionLayout.Controls.Add(lblDiskScheduleNoteCk10, 0, 0);
+        rightActionLayout.Controls.Add(lblProposalMetaCk10, 0, 1);
+        rightActionLayout.Controls.Add(txtRejectReasonCk10, 0, 2);
+        rightActionLayout.Controls.Add(actionButtonsRow, 0, 3);
+
+        detailGrid.Controls.Add(leftTargetsLayout, 0, 0);
+        detailGrid.Controls.Add(rightActionLayout, 2, 0);
+        pnlProposalDetailCardCk10.Controls.Add(detailGrid);
+
+        layout.Controls.Add(pnlDiskBannerCk10, 0, 0);
+        layout.Controls.Add(pnlDiskFilterCk10, 0, 1);
+        layout.Controls.Add(pnlProposalsCardCk10, 0, 2);
+        layout.Controls.Add(pnlProposalDetailCardCk10, 0, 3);
+
+        section.Controls.Add(layout);
+        return section;
+    }
+
+    // [CK10] Màn hình 3: Placeholder tối giản cho Logs (Đợt 2 - chờ backend CK09)
+    private Panel BuildLogsPlaceholderSection_Ck10()
+    {
+        var section = new Panel
+        {
+            Name = "pnlLogsSectionCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            BackColor = Color.Transparent,
+            Visible = false
+        };
+
+        var centerGrid = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 3,
+            RowCount = 3,
+            Margin = new Padding(0),
+            BackColor = Color.Transparent
+        };
+        centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18F));
+        centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 64F));
+        centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18F));
+        centerGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 26F));
+        centerGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(210F)));
+        centerGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 74F));
+
+        pnlLogsPlaceholderCardCk10 = new AntdUI.Panel
+        {
+            Name = "pnlLogsPlaceholderCardCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Padding = new Padding(S(24), S(20), S(24), S(20)),
+            Back = Color.White,
+            Radius = 12,
+            BorderWidth = 1F,
+            BorderColor = Color.FromArgb(220, 228, 238)
+        };
+
+        var cardLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 3,
+            Margin = new Padding(0),
+            BackColor = Color.White
+        };
+        cardLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(28F)));
+        cardLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(38F)));
+        cardLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        badgeLogsStatusCk10 = new AntdUI.Badge
+        {
+            Name = "badgeLogsStatusCk10",
+            Text = "Đợt 2 · Chờ backend CK09",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(37, 99, 235),
+            State = AntdUI.TState.Processing,
+            Gap = 6,
+            DotRatio = 0.25F
+        };
+
+        lblLogsPlaceholderTitleCk10 = new AntdUI.Label
+        {
+            Name = "lblLogsPlaceholderTitleCk10",
+            Text = "Trung tâm Logs hệ thống",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 16F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(21, 35, 57),
+            TextMultiLine = false
+        };
+
+        lblLogsPlaceholderDescCk10 = new AntdUI.Label
+        {
+            Name = "lblLogsPlaceholderDescCk10",
+            Text = "Đang chờ tích hợp backend Logs (CK09).\n\nKhung điều hướng 3 mục, phân quyền theo Role và vòng đời cửa sổ đã sẵn sàng để Đợt 2 chỉ cần gắn LogsApiClient và nạp giao diện vào pnlLogsSectionCk10 mà không cần sửa lại bố cục.",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, S(4), 0, 0),
+            Font = new Font("Segoe UI", 9.5F),
+            ForeColor = Color.FromArgb(95, 112, 135),
+            TextMultiLine = true
+        };
+
+        cardLayout.Controls.Add(badgeLogsStatusCk10, 0, 0);
+        cardLayout.Controls.Add(lblLogsPlaceholderTitleCk10, 0, 1);
+        cardLayout.Controls.Add(lblLogsPlaceholderDescCk10, 0, 2);
+        pnlLogsPlaceholderCardCk10.Controls.Add(cardLayout);
+
+        centerGrid.Controls.Add(pnlLogsPlaceholderCardCk10, 1, 1);
+        section.Controls.Add(centerGrid);
+        return section;
+    }
+
+    // [CK10] Thanh trạng thái đáy cửa sổ và nút Đóng
+    private Control BuildFooterBar_Ck10()
+    {
+        pnlOpsFooterCk10 = new TableLayoutPanel
+        {
+            Name = "pnlOpsFooterCk10",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = Color.Transparent
+        };
+        pnlOpsFooterCk10.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        pnlOpsFooterCk10.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(96F)));
+        pnlOpsFooterCk10.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        lblOpsStatusCk10 = new AntdUI.Label
+        {
+            Name = "lblOpsStatusCk10",
+            Text = "Sẵn sàng. Hoàn thành Bước 1-4 trong hướng dẫn CK10 để kích hoạt logic.",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 9F),
+            ForeColor = Color.FromArgb(97, 115, 139),
+            TextMultiLine = false,
+            AutoEllipsis = true
+        };
+
+        btnCloseOpsCenterCk10 = new AntdUI.Button
+        {
+            Name = "btnCloseOpsCenterCk10",
+            Text = "Đóng",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(S(8), S(2), 0, S(2)),
+            Radius = 7,
+            Cursor = Cursors.Hand,
+            BorderWidth = 1F,
+            DefaultBack = Color.White,
+            DefaultBorderColor = Color.FromArgb(207, 216, 229),
+            ForeColor = Color.FromArgb(51, 65, 85),
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold)
+        };
+
+        pnlOpsFooterCk10.Controls.Add(lblOpsStatusCk10, 0, 0);
+        pnlOpsFooterCk10.Controls.Add(btnCloseOpsCenterCk10, 1, 0);
+        return pnlOpsFooterCk10;
+    }
+
+    // [CK10] Tạo 1 thẻ KPI nhỏ gọn
+    private Control CreateKpiCard_Ck10(string title, string initialValue, Color valueColor, out AntdUI.Label lblValue)
+    {
+        var card = new AntdUI.Panel
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Padding = new Padding(S(12), S(8), S(12), S(8)),
+            Back = Color.White,
+            Radius = 10,
+            BorderWidth = 1F,
+            BorderColor = Color.FromArgb(220, 228, 238)
+        };
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            Margin = new Padding(0),
+            BackColor = Color.White
+        };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(18F)));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        var lblTitle = new AntdUI.Label
+        {
+            Text = title,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 7.75F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(100, 116, 139),
+            TextMultiLine = false
+        };
+
+        lblValue = new AntdUI.Label
+        {
+            Text = initialValue,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0),
+            Font = new Font("Segoe UI", 16F, FontStyle.Bold),
+            ForeColor = valueColor,
+            TextMultiLine = false
+        };
+
+        layout.Controls.Add(lblTitle, 0, 0);
+        layout.Controls.Add(lblValue, 0, 1);
+        card.Controls.Add(layout);
+        return card;
+    }
+
+    // [CK10] Tạo nút phân trang cho bảng sự kiện cảnh báo
+    private AntdUI.Button CreatePagerButton_Ck10(string name, string text) => new()
+    {
+        Name = name,
+        Text = text,
+        Dock = DockStyle.Fill,
+        Margin = new Padding(0),
+        Radius = 6,
+        Cursor = Cursors.Hand,
+        BorderWidth = 1F,
+        DefaultBack = Color.FromArgb(248, 250, 252),
+        DefaultBorderColor = Color.FromArgb(220, 228, 238),
+        ForeColor = Color.FromArgb(51, 65, 85),
+        Font = new Font("Segoe UI", 8.5F),
+        Enabled = false
+    };
+
+    // [CK10] Cấu hình cột cho 3 bảng AntdUI.Table khớp 100% với DTO thực tế của CK06 & CK08
+    private void ConfigureTables_Ck10()
+    {
+        // 1. Bảng sự kiện cảnh báo (AlertEventDto)
+        tblAlertEventsCk10.AutoSizeColumnsMode = AntdUI.ColumnsMode.Auto;
+        tblAlertEventsCk10.Columns.Add(new AntdUI.Column(nameof(AlertEventDto.FiredAtUtc), "THỜI GIAN")
+        {
+            Width = "13%",
+            Ellipsis = true,
+            Render = (value, _, _) => value is DateTime dt ? dt.ToLocalTime().ToString("dd/MM HH:mm:ss") : "—"
+        });
+        tblAlertEventsCk10.Columns.Add(new AntdUI.Column(nameof(AlertEventDto.Severity), "MỨC ĐỘ")
+        {
+            Width = "10%",
+            Render = (value, _, _) =>
+            {
+                var sev = value?.ToString() ?? "Info";
+                return new AntdUI.CellBadge(ResolveAlertSeverityState_Ck10(sev), sev);
+            }
+        });
+        tblAlertEventsCk10.Columns.Add(new AntdUI.Column(nameof(AlertEventDto.Status), "TRẠNG THÁI")
+        {
+            Width = "12%",
+            Render = (value, _, _) =>
+            {
+                var status = value?.ToString() ?? "Firing";
+                return new AntdUI.CellBadge(ResolveAlertStatusState_Ck10(status), status);
+            }
+        });
+        tblAlertEventsCk10.Columns.Add(new AntdUI.Column(nameof(AlertEventDto.AgentId), "AGENT")
+        {
+            Width = "14%",
+            Ellipsis = true
+        });
+        tblAlertEventsCk10.Columns.Add(new AntdUI.Column(nameof(AlertEventDto.RuleName), "RULE")
+        {
+            Width = "15%",
+            Ellipsis = true
+        });
+        tblAlertEventsCk10.Columns.Add(new AntdUI.Column(nameof(AlertEventDto.MetricValue), "GIÁ TRỊ / NGƯỠNG")
+        {
+            Width = "13%",
+            Render = (_, record, _) => record is AlertEventDto ev
+                ? $"{ev.MetricValue:0.##} / {ev.ThresholdValue:0.##}"
+                : "—"
+        });
+        tblAlertEventsCk10.Columns.Add(new AntdUI.Column(nameof(AlertEventDto.Summary), "TÓM TẮT")
+        {
+            Width = "21%",
+            Ellipsis = true
+        });
+
+        // 2. Bảng quy tắc cảnh báo Prometheus (AlertRuleInfoDto)
+        tblAlertRulesCk10.AutoSizeColumnsMode = AntdUI.ColumnsMode.Auto;
+        tblAlertRulesCk10.Columns.Add(new AntdUI.Column(nameof(AlertRuleInfoDto.Name), "TÊN RULE")
+        {
+            Width = "22%",
+            Ellipsis = true
+        });
+        tblAlertRulesCk10.Columns.Add(new AntdUI.Column(nameof(AlertRuleInfoDto.MetricType), "METRIC")
+        {
+            Width = "16%",
+            Ellipsis = true
+        });
+        tblAlertRulesCk10.Columns.Add(new AntdUI.Column(nameof(AlertRuleInfoDto.Severity), "MỨC ĐỘ")
+        {
+            Width = "12%",
+            Render = (value, _, _) =>
+            {
+                var sev = value?.ToString() ?? "Warning";
+                return new AntdUI.CellBadge(ResolveAlertSeverityState_Ck10(sev), sev);
+            }
+        });
+        tblAlertRulesCk10.Columns.Add(new AntdUI.Column(nameof(AlertRuleInfoDto.DurationSeconds), "GIỮ (s)")
+        {
+            Width = "10%",
+            Render = (value, _, _) => value is int sec ? $"{sec}s" : "—"
+        });
+        tblAlertRulesCk10.Columns.Add(new AntdUI.Column(nameof(AlertRuleInfoDto.State), "TRẠNG THÁI")
+        {
+            Width = "13%",
+            Render = (value, _, _) =>
+            {
+                var st = value?.ToString() ?? "inactive";
+                var badgeState = st.Equals("firing", StringComparison.OrdinalIgnoreCase)
+                    ? AntdUI.TState.Error
+                    : st.Equals("pending", StringComparison.OrdinalIgnoreCase)
+                        ? AntdUI.TState.Warn
+                        : AntdUI.TState.Default;
+                return new AntdUI.CellBadge(badgeState, st);
+            }
+        });
+        tblAlertRulesCk10.Columns.Add(new AntdUI.Column(nameof(AlertRuleInfoDto.Query), "PROMQL")
+        {
+            Width = "25%",
+            Ellipsis = true
+        });
+
+        // 3. Bảng đề xuất dọn Disk HITL (DiskCleanupProposalDto)
+        tblDiskProposalsCk10.AutoSizeColumnsMode = AntdUI.ColumnsMode.Auto;
+        tblDiskProposalsCk10.Columns.Add(new AntdUI.Column(nameof(DiskCleanupProposalDto.CreatedAtUtc), "TẠO LÚC")
+        {
+            Width = "13%",
+            Ellipsis = true,
+            Render = (value, _, _) => value is DateTime dt ? dt.ToLocalTime().ToString("dd/MM HH:mm:ss") : "—"
+        });
+        tblDiskProposalsCk10.Columns.Add(new AntdUI.Column(nameof(DiskCleanupProposalDto.AgentId), "AGENT")
+        {
+            Width = "17%",
+            Ellipsis = true
+        });
+        tblDiskProposalsCk10.Columns.Add(new AntdUI.Column(nameof(DiskCleanupProposalDto.Status), "TRẠNG THÁI")
+        {
+            Width = "16%",
+            Render = (value, _, _) =>
+            {
+                var status = value?.ToString() ?? "PendingApproval";
+                return new AntdUI.CellBadge(ResolveProposalStatusState_Ck10(status), status);
+            }
+        });
+        tblDiskProposalsCk10.Columns.Add(new AntdUI.Column(nameof(DiskCleanupProposalDto.DiskFreeBytesBefore), "TRỐNG TRƯỚC")
+        {
+            Width = "13%",
+            Render = (value, _, _) => value is long b ? MetricsFormatter.FormatBytes(b) : "—"
+        });
+        tblDiskProposalsCk10.Columns.Add(new AntdUI.Column(nameof(DiskCleanupProposalDto.EstimatedReclaimBytes), "DỰ KIẾN DỌN")
+        {
+            Width = "13%",
+            Render = (value, _, _) => value is long b ? MetricsFormatter.FormatBytes(b) : "—"
+        });
+        tblDiskProposalsCk10.Columns.Add(new AntdUI.Column(nameof(DiskCleanupProposalDto.ActualReclaimBytes), "ĐÃ GIẢI PHÓNG")
+        {
+            Width = "13%",
+            Render = (value, _, _) => value is long b ? MetricsFormatter.FormatBytes(b) : "—"
+        });
+        tblDiskProposalsCk10.Columns.Add(new AntdUI.Column(nameof(DiskCleanupProposalDto.ApprovedBy), "NGƯỜI DUYỆT")
+        {
+            Width = "13%",
+            Ellipsis = true,
+            Render = (value, _, _) => string.IsNullOrWhiteSpace(value?.ToString()) ? "—" : value.ToString()!
+        });
+    }
+
+    // [CK10] Gắn sự kiện UI thuần túy (chuyển tab, chọn dòng xem chi tiết, gọi hàm stub async)
+    private void WireUiEvents_Ck10()
+    {
+        btnNavAlertsCk10.Click += (_, _) => SwitchSection_Ck10(OperationsSectionCk10.Alerts);
+        btnNavDiskCleanupCk10.Click += (_, _) => SwitchSection_Ck10(OperationsSectionCk10.DiskCleanup);
+        btnNavLogsCk10.Click += (_, _) => SwitchSection_Ck10(OperationsSectionCk10.Logs);
+        btnCloseOpsCenterCk10.Click += (_, _) => Close();
+
+        tblAlertEventsCk10.CellClick += (_, e) =>
+        {
+            if (e.Record is AlertEventDto ev)
+                UpdateAlertDetailView_Ck10(ev);
+        };
+        tblAlertEventsCk10.CellFocused += (_, e) =>
+        {
+            if (e.Record is AlertEventDto ev)
+                UpdateAlertDetailView_Ck10(ev);
+        };
+
+        tblDiskProposalsCk10.CellClick += (_, e) =>
+        {
+            if (e.Record is DiskCleanupProposalDto proposal)
+                UpdateProposalDetailView_Ck10(proposal);
+        };
+        tblDiskProposalsCk10.CellFocused += (_, e) =>
+        {
+            if (e.Record is DiskCleanupProposalDto proposal)
+                UpdateProposalDetailView_Ck10(proposal);
+        };
+
+        btnRefreshAlertsCk10.Click += async (_, _) => await LoadAlertsDataAsync_Ck10(1);
+        selAlertStatusFilterCk10.SelectedValueChanged += async (_, _) => await LoadAlertsDataAsync_Ck10(1);
+        selAlertSeverityFilterCk10.SelectedValueChanged += async (_, _) => await LoadAlertsDataAsync_Ck10(1);
+        selAlertMetricFilterCk10.SelectedValueChanged += async (_, _) => await LoadAlertsDataAsync_Ck10(1);
+        txtAlertAgentFilterCk10.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await LoadAlertsDataAsync_Ck10(1);
+            }
+        };
+        btnAlertsPrevPageCk10.Click += async (_, _) =>
+        {
+            if (_alertsCurrentPageCk10 > 1)
+                await LoadAlertsDataAsync_Ck10(_alertsCurrentPageCk10 - 1);
+        };
+        btnAlertsNextPageCk10.Click += async (_, _) =>
+        {
+            if (_alertsCurrentPageCk10 < _alertsTotalPagesCk10)
+                await LoadAlertsDataAsync_Ck10(_alertsCurrentPageCk10 + 1);
+        };
+        btnAcknowledgeAlertCk10.Click += async (_, _) => await AcknowledgeSelectedAlertAsync_Ck10();
+
+        btnRefreshProposalsCk10.Click += async (_, _) => await LoadDiskProposalsAsync_Ck10();
+        selDiskStatusFilterCk10.SelectedValueChanged += async (_, _) => await LoadDiskProposalsAsync_Ck10();
+        txtDiskAgentFilterCk10.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await LoadDiskProposalsAsync_Ck10();
+            }
+        };
+        btnNewDryRunScanCk10.Click += async (_, _) => await TriggerNewDryRunScanAsync_Ck10();
+        btnApproveProposalCk10.Click += async (_, _) => await ApproveSelectedProposalAsync_Ck10();
+        btnRejectProposalCk10.Click += async (_, _) => await RejectSelectedProposalAsync_Ck10();
+    }
+
+    // [CK10] Chuyển đổi hiển thị giữa 3 màn hình và cập nhật highlight trên sidebar
+    public void SwitchSection_Ck10(OperationsSectionCk10 section)
+    {
+        _activeSectionCk10 = section;
+
+        pnlAlertsSectionCk10.Visible = section == OperationsSectionCk10.Alerts;
+        pnlDiskSectionCk10.Visible = section == OperationsSectionCk10.DiskCleanup;
+        pnlLogsSectionCk10.Visible = section == OperationsSectionCk10.Logs;
+
+        StyleNavButton_Ck10(btnNavAlertsCk10, section == OperationsSectionCk10.Alerts);
+        StyleNavButton_Ck10(btnNavDiskCleanupCk10, section == OperationsSectionCk10.DiskCleanup);
+        StyleNavButton_Ck10(btnNavLogsCk10, section == OperationsSectionCk10.Logs);
+
+        if (section == OperationsSectionCk10.Alerts)
+            UpdateSidebarAlertBadge_Ck10(0);
+
+        OnSectionActivated_Ck10(section);
+    }
+
+    // [CK10] Cập nhật badge đếm cảnh báo realtime trên thanh điều hướng bên trái
+    private void UpdateSidebarAlertBadge_Ck10(int unreadCount)
+    {
+        _unreadRealtimeAlertsCk10 = Math.Max(0, unreadCount);
+        if (badgeNavAlertDotCk10.IsDisposed)
+            return;
+
+        if (_unreadRealtimeAlertsCk10 > 0)
+        {
+            badgeNavAlertDotCk10.Text = $"{_unreadRealtimeAlertsCk10} cảnh báo mới";
+            badgeNavAlertDotCk10.State = AntdUI.TState.Error;
+        }
+        else
+        {
+            badgeNavAlertDotCk10.Text = _activeSectionCk10 == OperationsSectionCk10.Alerts
+                ? "Đang xem Cảnh báo"
+                : "0 cảnh báo mới";
+            badgeNavAlertDotCk10.State = AntdUI.TState.Default;
+        }
+    }
+
+    // [CK10] Đồng bộ style nút active/inactive giống AgentsForm.StyleFilter
+    private static void StyleNavButton_Ck10(AntdUI.Button button, bool selected)
+    {
+        button.DefaultBack = selected ? Color.FromArgb(232, 240, 255) : Color.White;
+        button.DefaultBorderColor = selected ? Color.FromArgb(177, 204, 255) : Color.FromArgb(220, 228, 238);
+        button.ForeColor = selected ? Color.FromArgb(29, 78, 216) : Color.FromArgb(90, 108, 132);
+        button.BackHover = selected ? Color.FromArgb(220, 233, 255) : Color.FromArgb(246, 248, 252);
+    }
+
+    // [CK10] Đổ danh sách Agent đã biết từ Form1 vào dropdown quét Dry-run mới
+    private void PopulateKnownAgentsForDryRun_Ck10()
+    {
+        selDryRunAgentCk10.Items.Clear();
+        var agents = _getKnownAgentsCk10?.Invoke() ?? [];
+        foreach (var agent in agents)
+            selDryRunAgentCk10.Items.Add($"{agent.AgentId} ({agent.Hostname})");
+
+        if (selDryRunAgentCk10.Items.Count > 0)
+            selDryRunAgentCk10.SelectedIndex = 0;
+        else
+            selDryRunAgentCk10.Text = "Chưa có Agent online";
+    }
+
+    // [CK10] Lấy AgentId sạch từ chuỗi đang chọn trong selDryRunAgentCk10
+    private string? ResolveSelectedDryRunAgentId_Ck10()
+    {
+        var raw = selDryRunAgentCk10.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(raw) || raw.StartsWith("Chưa có", StringComparison.OrdinalIgnoreCase)
+            || raw.StartsWith("Chọn Agent", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        var parenIdx = raw.IndexOf(" (", StringComparison.Ordinal);
+        return parenIdx > 0 ? raw[..parenIdx].Trim() : raw;
+    }
+
+    // [CK10] Hiển thị chi tiết 1 AlertEventDto vào khung đọc bên dưới
+    private void UpdateAlertDetailView_Ck10(AlertEventDto? alert)
+    {
+        _selectedAlertCk10 = alert;
+        if (alert is null)
+        {
+            txtAlertDetailCk10.Text = "Chọn một dòng sự kiện cảnh báo ở bảng trên để xem thông tin chi tiết.";
+        }
+        else
+        {
+            var ackInfo = string.IsNullOrWhiteSpace(alert.AcknowledgedBy)
+                ? "Chưa tiếp nhận"
+                : $"{alert.AcknowledgedBy} lúc {alert.AcknowledgedAtUtc?.ToLocalTime():dd/MM/yyyy HH:mm:ss}";
+            var resolvedInfo = alert.ResolvedAtUtc.HasValue
+                ? alert.ResolvedAtUtc.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")
+                : "Chưa kết thúc";
+
+            txtAlertDetailCk10.Text =
+                $"EventId   : {alert.Id}\r\n" +
+                $"Rule      : {alert.RuleName ?? "—"} ({alert.MetricType})\r\n" +
+                $"Agent     : {alert.AgentId} ({alert.Hostname ?? "—"})\r\n" +
+                $"Mức độ    : {alert.Severity} | Trạng thái: {alert.Status}\r\n" +
+                $"Giá trị   : {alert.MetricValue:0.##} (Ngưỡng: {alert.ThresholdValue:0.##})\r\n" +
+                $"Phát lúc  : {alert.FiredAtUtc.ToLocalTime():dd/MM/yyyy HH:mm:ss}\r\n" +
+                $"Tiếp nhận : {ackInfo}\r\n" +
+                $"Kết thúc  : {resolvedInfo}\r\n" +
+                $"Tóm tắt   : {alert.Summary}";
+        }
+
+        UpdateActionButtonsState_Ck10();
+    }
+
+    // [CK10] Hiển thị chi tiết 1 DiskCleanupProposalDto và danh sách thư mục whitelist
+    private void UpdateProposalDetailView_Ck10(DiskCleanupProposalDto? proposal)
+    {
+        _selectedProposalCk10 = proposal;
+        clbProposalTargetsCk10.Items.Clear();
+
+        if (proposal is null)
+        {
+            lblDiskFreeBeforeValCk10.Text = "Trống trước: —";
+            lblDiskEstReclaimValCk10.Text = "Dự kiến dọn: —";
+            lblDiskActualReclaimValCk10.Text = "Thực tế đã dọn: —";
+            lblProposalMetaCk10.Text = "Chọn một đề xuất ở bảng trên để xem thông tin phê duyệt HITL.";
+        }
+        else
+        {
+            lblDiskFreeBeforeValCk10.Text = $"Trống trước: {MetricsFormatter.FormatBytes(proposal.DiskFreeBytesBefore)}";
+            lblDiskEstReclaimValCk10.Text = $"Dự kiến dọn: {MetricsFormatter.FormatBytes(proposal.EstimatedReclaimBytes)}";
+            lblDiskActualReclaimValCk10.Text = proposal.ActualReclaimBytes.HasValue
+                ? $"Thực tế đã dọn: {MetricsFormatter.FormatBytes(proposal.ActualReclaimBytes.Value)}"
+                : "Thực tế đã dọn: Chưa chạy";
+
+            foreach (var target in proposal.Targets)
+            {
+                var label = $"[{target.TargetKey}] {target.DisplayName} — {MetricsFormatter.FormatBytes(target.ReclaimableBytes)} ({target.FileCount} tệp) | {target.ResolvedPath}";
+                var idx = clbProposalTargetsCk10.Items.Add(new ProposalTargetItemCk10(target, label));
+                if (target.Exists && target.ReclaimableBytes > 0)
+                    clbProposalTargetsCk10.SetItemChecked(idx, true);
+            }
+
+            lblProposalMetaCk10.Text =
+                $"Proposal: {proposal.ProposalId:N}\n" +
+                $"Agent: {proposal.AgentId} · Trạng thái: {proposal.Status}\n" +
+                $"Tạo lúc: {proposal.CreatedAtUtc.ToLocalTime():dd/MM/yyyy HH:mm:ss}\n" +
+                (!string.IsNullOrWhiteSpace(proposal.ApprovedBy)
+                    ? $"Duyệt bởi: {proposal.ApprovedBy} ({proposal.ApprovedAtUtc?.ToLocalTime():dd/MM HH:mm})\n"
+                    : string.Empty) +
+                (!string.IsNullOrWhiteSpace(proposal.RejectedReason)
+                    ? $"Lý do từ chối: {proposal.RejectedReason}\n"
+                    : string.Empty) +
+                (!string.IsNullOrWhiteSpace(proposal.SummaryMessage)
+                    ? $"Kết quả: {proposal.SummaryMessage}"
+                    : string.Empty);
+        }
+
+        UpdateActionButtonsState_Ck10();
+    }
+
+    // [CK10] Đồng bộ trạng thái bật/tắt nút hành động dựa trên cờ quyền UI (_canRunOperationsCk10) và dòng đang chọn
+    private void UpdateActionButtonsState_Ck10()
+    {
+        var canAck = _canRunOperationsCk10
+            && _selectedAlertCk10 is not null
+            && string.Equals(_selectedAlertCk10.Status, "Firing", StringComparison.OrdinalIgnoreCase);
+        btnAcknowledgeAlertCk10.Enabled = canAck;
+
+        var isPendingProposal = _selectedProposalCk10 is not null
+            && string.Equals(_selectedProposalCk10.Status, "PendingApproval", StringComparison.OrdinalIgnoreCase);
+
+        btnNewDryRunScanCk10.Enabled = _canRunOperationsCk10;
+        btnApproveProposalCk10.Enabled = _canRunOperationsCk10 && isPendingProposal;
+        btnRejectProposalCk10.Enabled = _canRunOperationsCk10 && isPendingProposal;
+        txtRejectReasonCk10.Enabled = _canRunOperationsCk10 && isPendingProposal;
+        clbProposalTargetsCk10.Enabled = _canRunOperationsCk10 && isPendingProposal;
+    }
+
+    // [CK10] Cập nhật thông báo thanh trạng thái dưới đáy cửa sổ
+    private void SetOpsStatus_Ck10(string message, bool isError = false)
+    {
+        if (lblOpsStatusCk10.IsDisposed)
+            return;
+
+        lblOpsStatusCk10.Text = message;
+        lblOpsStatusCk10.ForeColor = isError
+            ? Color.FromArgb(185, 28, 28)
+            : Color.FromArgb(97, 115, 139);
+    }
+
+    private static AntdUI.TState ResolveAlertSeverityState_Ck10(string? severity) => severity switch
+    {
+        "Critical" => AntdUI.TState.Error,
+        "Warning" => AntdUI.TState.Warn,
+        _ => AntdUI.TState.Processing
+    };
+
+    private static AntdUI.TState ResolveAlertStatusState_Ck10(string? status) => status switch
+    {
+        "Firing" => AntdUI.TState.Error,
+        "Acknowledged" => AntdUI.TState.Warn,
+        "Resolved" => AntdUI.TState.Success,
+        _ => AntdUI.TState.Default
+    };
+
+    private static AntdUI.TState ResolveProposalStatusState_Ck10(string? status) => status switch
+    {
+        "PendingApproval" => AntdUI.TState.Warn,
+        "Approved" => AntdUI.TState.Processing,
+        "Completed" => AntdUI.TState.Success,
+        "Failed" => AntdUI.TState.Error,
+        _ => AntdUI.TState.Default
+    };
+
+    // [CK10] Bọc hiển thị 1 thư mục whitelist trong CheckedListBox
+    private sealed record ProposalTargetItemCk10(DiskCleanupTargetDto Target, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    // [CK10] Bước 1: Áp dụng phân quyền Role từ JWT (Admin / Operator / Viewer) lên toàn bộ nút tác động của UI
+    public void ApplyRolePermissions_Ck10()
+    {
+        var perm = NetOpsRoleHelper.ResolvePermissions(_getCurrentAccessTokenCk10?.Invoke());
+        _canRunOperationsCk10 = perm.CanRunCommands;
+
+        badgeSidebarRoleCk10.Text = perm.DisplayRoleName;
+        badgeSidebarRoleCk10.State = perm.IsAdmin
+            ? AntdUI.TState.Success
+            : perm.CanRunCommands
+                ? AntdUI.TState.Processing
+                : perm.CanReadMetrics
+                    ? AntdUI.TState.Warn
+                    : AntdUI.TState.Default;
+
+        lblSidebarRoleDescCk10.Text = perm.CanRunCommands
+            ? "Toàn quyền Cảnh báo (Ack) & Duyệt dọn Disk HITL."
+            : perm.CanReadMetrics
+                ? "Chế độ Read-only (Viewer): Chỉ xem Cảnh báo & Rules; khóa nút tác động."
+                : "Tài khoản chưa có Role NetOps hợp lệ.";
+
+        // Ẩn rõ ràng các nút tác động đối với NetOpsViewer (hoặc tài khoản chưa đủ quyền RunCommands)
+        btnAcknowledgeAlertCk10.Visible = perm.CanRunCommands;
+        btnNewDryRunScanCk10.Visible = perm.CanRunCommands;
+        btnApproveProposalCk10.Visible = perm.CanRunCommands;
+        btnRejectProposalCk10.Visible = perm.CanRunCommands;
+        txtRejectReasonCk10.Visible = perm.CanRunCommands;
+
+        lblAlertsRoleHintCk10.Text = perm.CanRunCommands
+            ? "Quyền RunCommands: được xem danh sách, theo dõi realtime và bấm Acknowledge."
+            : "Chế độ Viewer (Read-only): chỉ xem sự kiện/rules, nút Acknowledge đã được ẩn.";
+
+        if (perm.CanRunCommands)
+        {
+            pnlDiskBannerCk10.Back = Color.FromArgb(239, 246, 255);
+            pnlDiskBannerCk10.BorderColor = Color.FromArgb(191, 219, 254);
+            lblDiskPermissionBannerCk10.ForeColor = Color.FromArgb(29, 78, 216);
+            lblDiskPermissionBannerCk10.Text = "HITL Disk Cleanup (CK08/CK07): Duyệt chạy ngay lập tức hoặc từ chối (contract chưa hỗ trợ hẹn giờ chạy sau).";
+        }
+        else
+        {
+            pnlDiskBannerCk10.Back = Color.FromArgb(255, 251, 235);
+            pnlDiskBannerCk10.BorderColor = Color.FromArgb(253, 230, 138);
+            lblDiskPermissionBannerCk10.ForeColor = Color.FromArgb(180, 83, 9);
+            lblDiskPermissionBannerCk10.Text = "Chế độ NetOpsViewer (Read-only): API /api/disk-cleanup/proposals yêu cầu quyền RunCommands (Server sẽ trả HTTP 403).";
+        }
+
+        UpdateActionButtonsState_Ck10();
+    }
+
+    // TODO [CK10] Bước 2: Khởi tạo OperationsCenterApiClient dùng chung trong suốt vòng đời cửa sổ
+    private void InitializeApiClient_Ck10()
+    {
+        // TODO [CK10] Bước 2: Tạo instance OperationsCenterApiClient từ _serverBaseUrlCk10 và _getValidTokenAsyncCk10
+    }
+
+    // TODO [CK10] Bước 2: Giải phóng OperationsCenterApiClient và hủy CancellationToken đang chạy khi đóng Form
+    private void DisposeApiClient_Ck10()
+    {
+        // TODO [CK10] Bước 2: Hủy CancellationTokenSource và gọi Dispose() cho API Client
+    }
+
+    // TODO [CK10] Bước 3 & Bước 4: Tự tải dữ liệu khi chuyển sang mục Alerts hoặc DiskCleanup
+    private void OnSectionActivated_Ck10(OperationsSectionCk10 section)
+    {
+        // TODO [CK10] Bước 3 & 4: Khi section == Alerts -> gọi LoadAlertsDataAsync_Ck10(); khi section == DiskCleanup -> gọi LoadDiskProposalsAsync_Ck10()
+    }
+
+    // TODO [CK10] Bước 3: Gọi GET /api/alerts/events và GET /api/alerts/rules để hiển thị dữ liệu Cảnh báo (CK06)
+    private Task LoadAlertsDataAsync_Ck10(int page = 1)
+    {
+        SetOpsStatus_Ck10("TODO [CK10] Bước 3: Chưa nối logic tải danh sách Cảnh báo & Alert Rules.");
+        return Task.CompletedTask;
+    }
+
+    // TODO [CK10] Bước 3: Nhận gói tin AlertNotificationDto từ SignalR trên Form1 để cập nhật realtime lên bảng Cảnh báo
+    public void HandleRealtimeAlertNotification_Ck10(AlertNotificationDto notification)
+    {
+        // TODO [CK10] Bước 3: Cập nhật KPI, chèn/làm mới sự kiện trên tblAlertEventsCk10 và bật badgeNavAlertDotCk10 nếu đang ở tab khác
+    }
+
+    // TODO [CK10] Bước 3: Gọi POST /api/alerts/events/{id}/acknowledge để xác nhận tiếp nhận cảnh báo (Admin/Operator)
+    private Task AcknowledgeSelectedAlertAsync_Ck10()
+    {
+        SetOpsStatus_Ck10("TODO [CK10] Bước 3: Chưa nối logic Acknowledge cảnh báo.");
+        return Task.CompletedTask;
+    }
+
+    // TODO [CK10] Bước 4: Gọi GET /api/disk-cleanup/proposals và xử lý êm ái lỗi 403 Forbidden đối với NetOpsViewer
+    private Task LoadDiskProposalsAsync_Ck10()
+    {
+        SetOpsStatus_Ck10("TODO [CK10] Bước 4: Chưa nối logic tải danh sách đề xuất dọn Disk.");
+        return Task.CompletedTask;
+    }
+
+    // TODO [CK10] Bước 4: Gọi Hub RequestDiskCleanupDryRun cho Agent đang chọn trên selDryRunAgentCk10
+    private Task TriggerNewDryRunScanAsync_Ck10()
+    {
+        SetOpsStatus_Ck10("TODO [CK10] Bước 4: Chưa nối logic quét Dry-run mới qua SignalR Hub.");
+        return Task.CompletedTask;
+    }
+
+    // TODO [CK10] Bước 4: Xác nhận HITL và gọi POST /api/disk-cleanup/proposals/{id}/approve kèm các TargetKey đã tích chọn
+    private Task ApproveSelectedProposalAsync_Ck10()
+    {
+        SetOpsStatus_Ck10("TODO [CK10] Bước 4: Chưa nối logic Approve đề xuất dọn Disk.");
+        return Task.CompletedTask;
+    }
+
+    // TODO [CK10] Bước 4: Gọi POST /api/disk-cleanup/proposals/{id}/reject kèm lý do từ chối trên txtRejectReasonCk10
+    private Task RejectSelectedProposalAsync_Ck10()
+    {
+        SetOpsStatus_Ck10("TODO [CK10] Bước 4: Chưa nối logic Reject đề xuất dọn Disk.");
+        return Task.CompletedTask;
+    }
+}
+// === [CK10] END ===
