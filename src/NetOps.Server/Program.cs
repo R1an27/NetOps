@@ -32,7 +32,6 @@ builder.Services.AddOpenApi();
 // Web project của bạn đã bật implicit usings nên có thể sử dụng trực tiếp.
 // https://nikiforovall.blog/keycloak-authorization-services-dotnet/migration.html#namespace-changes-for-better-discoverability
 builder.Services.AddKeycloakWebApiAuthentication(builder.Configuration);
-
 // Đăng ký các dịch vụ dùng để kiểm tra yêu cầu truy cập, chẳng hạn yêu cầu người gọi phải được xác thực.
 // Đây là API của Microsoft ASP.NET Core.
 // https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/security?view=aspnetcore-10.0
@@ -95,6 +94,7 @@ builder.Services.AddSingleton<AgentConnectionManager>();
 // [BỔ SUNG - CK07] Đăng ký bộ điều phối quy trình quét & dọn rác ổ cứng an toàn theo chuẩn HITL Runbook.
 // Dùng AddSingleton vì dịch vụ này giữ hàng đợi TaskCompletionSource để khớp cặp yêu cầu/phản hồi SignalR từ Agent.
 builder.Services.AddSingleton<DiskCleanupCoordinator>();
+builder.Services.AddSingleton<LogIngestionService>();
 // Kích hoạt RabbitMQ & MassTransit
 builder.Services.AddRabbitMqMassTransit(builder.Configuration);
 
@@ -436,6 +436,7 @@ app.MapHub<NetOpsHub>("/hubs/netops")
 
 app.MapCommandHistoryEndpoints();
 app.MapAlertEndpoints();
+app.MapLogEndpoints();
 app.MapDiskCleanupEndpoints();
 
 await app.InitializeNetOpsDatabaseAsync();

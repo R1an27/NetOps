@@ -34,10 +34,13 @@ builder.Services.AddSystemd();
 builder.Services.AddSingleton<CommandExecutor>();
 // [BỔ SUNG - CK07] Đăng ký dịch vụ quét và dọn rác ổ cứng an toàn theo Whitelist
 builder.Services.AddSingleton<DiskCleanupService>();
+// [BỔ SUNG - CK09] Đăng ký dịch vụ gom log WARN/ERROR và phát hiện SSH auth failure
+builder.Services.AddSingleton<LogCollectorService>();
 
 builder.Services.AddHostedService(sp => new AgentWorkerService(
     sp.GetRequiredService<CommandExecutor>(),
     sp.GetRequiredService<DiskCleanupService>(),
+    sp.GetRequiredService<LogCollectorService>(),
     sp.GetRequiredService<ILogger<AgentWorkerService>>(),
     args,
     DefaultHubUrl,
@@ -49,6 +52,7 @@ await host.RunAsync();
 public sealed class AgentWorkerService(
     CommandExecutor commandExecutor,
     DiskCleanupService diskCleanupService,
+    LogCollectorService logCollectorService,
     ILogger<AgentWorkerService> logger,
     string[] args,
     string defaultHubUrl,
@@ -168,6 +172,7 @@ public sealed class AgentWorkerService(
 
                 logger.LogInformation("Server phan hoi: {Message}", reply.Message);
 
+                var logTick = 0;
                 using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
                 while (await timer.WaitForNextTickAsync(stoppingToken))
                 {
@@ -191,6 +196,28 @@ public sealed class AgentWorkerService(
                     var diskGb = Math.Round((double)currentDiskFreeBytes / (1024 * 1024 * 1024), 1);
                     logger.LogInformation("Heartbeat: CPU {Cpu:F1}% | RAM {Ram} MB | Disk {Disk:F1} GB | Net RX (DL): {Rx:F1} KB/s, TX (UL): {Tx:F1} KB/s",
                         currentCpu, ramMb, diskGb, netRxKbps, netTxKbps);
+
+                    if (++logTick >= 3)
+                    {
+                        logTick = 0;
+                        try
+                        {
+                            var logs = await logCollectorService.CollectAsync(stoppingToken);
+                            if (logs.Count > 0)
+                            {
+                                await connection.InvokeAsync("SubmitAgentLogs", new SubmitAgentLogsRequest
+                                {
+                                    AgentId = info.AgentId,
+                                    Entries = logs
+                                }, stoppingToken);
+                                logger.LogInformation("Da gui {Count} dong log CK09 len Server.", logs.Count);
+                            }
+                        }
+                        catch (Exception logEx) when (logEx is not OperationCanceledException)
+                        {
+                            logger.LogWarning(logEx, "Khong gui duoc batch log CK09.");
+                        }
+                    }
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

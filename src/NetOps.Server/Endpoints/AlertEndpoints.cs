@@ -274,6 +274,7 @@ public static class AlertEndpoints
 
     private static string MapDefaultRuleName(string metricType) => metricType switch
     {
+        "ssh_bruteforce" => "SshBruteForce",
         "cpu_percent" => "HighCpuUsage",
         "memory_percent" => "HighRamUsage",
         "disk_free_gb" => "LowDiskSpace",
