@@ -2,7 +2,7 @@
 // File: OperationsCenterForm.Logs.cs
 // Vai trò: Giao diện (UI) đầy đủ cho Tab 3 - Logs tập trung & Cảnh báo IP SSH Brute-force (CK09 - Đợt 2).
 // Lưu ý: File này tách riêng dạng partial class để KHÔNG làm xô lệch tọa độ dòng Bước 1-4 trong OperationsCenterForm.cs.
-//        Chỉ chứa phần thiết kế UI, DPI scaling, helper thuần giao diện và các hàm stub "// TODO [CK10-P2]"
+//        Chỉ chứa phần thiết kế UI, DPI scaling, helper thuần giao diện và các hàm stub "// TODO [CK10]"
 //        để bạn tự nối logic REST API (Bước 5 & Bước 6 trong tài liệu CK10).
 
 using NetOps.Shared;
@@ -11,60 +11,64 @@ namespace NetOps.Desktop;
 
 public partial class OperationsCenterForm
 {
-    // [CK10-P2] Biến trạng thái UI cho Tab Logs (CK09)
-    private AgentLogEntryDto? _selectedLogEntryCk10P2; // [CK10-P2]
-    private int _logsCurrentPageCk10P2 = 1; // [CK10-P2]
-    private int _logsTotalPagesCk10P2 = 1; // [CK10-P2]
-    private bool _suppressLogFilterReloadCk10P2; // [CK10-P2]
-    private const int LogsPageSizeCk10P2 = 50; // [CK10-P2]
+    // [CK10] Biến trạng thái UI cho Tab Logs (CK09)
+    private AgentLogEntryDto? _selectedLogEntryCk10P2; // [CK10]
+    private int _logsCurrentPageCk10P2 = 1; // [CK10]
+    private int _logsTotalPagesCk10P2 = 1; // [CK10]
+    private bool _suppressLogFilterReloadCk10P2; // [CK10]
+    private const int LogsPageSizeCk10P2 = 50; // [CK10]
 
-    // [CK10-P2] Banner phân quyền & chính sách đọc Logs
-    private AntdUI.Panel pnlLogsBannerCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Badge badgeLogsPolicyCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Label lblLogsRoleHintCk10P2 = null!; // [CK10-P2]
+    private CancellationTokenSource? _logsLoadCtsCk10P2; // [CK10]
+    private List<AgentLogEntryDto> _logEntriesCk10P2 = new(); // [CK10]
+    private List<SshBruteForceSuspectDto> _sshSuspectsCk10P2 = new(); // [CK10]
 
-    // [CK10-P2] 5 thẻ KPI thống kê Logs (khớp GET /api/logs/summary)
-    private TableLayoutPanel pnlLogsKpiRowCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Label lblKpiLogWarnCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Label lblKpiLogErrorCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Label lblKpiLogCritCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Label lblKpiLogSshFailCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Label lblKpiLogFlaggedIpCk10P2 = null!; // [CK10-P2]
+    // [CK10] Banner phân quyền & chính sách đọc Logs
+    private AntdUI.Panel pnlLogsBannerCk10P2 = null!; // [CK10]
+    private AntdUI.Badge badgeLogsPolicyCk10P2 = null!; // [CK10]
+    private AntdUI.Label lblLogsRoleHintCk10P2 = null!; // [CK10]
 
-    // [CK10-P2] Thanh bộ lọc 2 hàng (khớp query params GET /api/logs, /ssh-suspects, /summary)
-    private AntdUI.Panel pnlLogsFilterCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Input txtLogAgentFilterCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Select selLogLevelFilterCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Input txtLogSourceFilterCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Input txtLogSourceIpFilterCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Select selLogSshFilterCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Input txtLogSearchFilterCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Select selLogTimeRangeCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Select selLogSshThresholdCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Button btnClearLogFiltersCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Button btnRefreshLogsCk10P2 = null!; // [CK10-P2]
+    // [CK10] 5 thẻ KPI thống kê Logs (khớp GET /api/logs/summary)
+    private TableLayoutPanel pnlLogsKpiRowCk10P2 = null!; // [CK10]
+    private AntdUI.Label lblKpiLogWarnCk10P2 = null!; // [CK10]
+    private AntdUI.Label lblKpiLogErrorCk10P2 = null!; // [CK10]
+    private AntdUI.Label lblKpiLogCritCk10P2 = null!; // [CK10]
+    private AntdUI.Label lblKpiLogSshFailCk10P2 = null!; // [CK10]
+    private AntdUI.Label lblKpiLogFlaggedIpCk10P2 = null!; // [CK10]
 
-    // [CK10-P2] Bảng Logs tập trung đa máy (AgentLogEntryDto) + phân trang
-    private AntdUI.Panel pnlLogEntriesCardCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Label lblLogEntriesSummaryCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Button btnQuickFilterFlaggedSshCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Button btnLogsPrevPageCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Label lblLogsPageInfoCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Button btnLogsNextPageCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Table tblLogEntriesCk10P2 = null!; // [CK10-P2]
+    // [CK10] Thanh bộ lọc 2 hàng (khớp query params GET /api/logs, /ssh-suspects, /summary)
+    private AntdUI.Panel pnlLogsFilterCk10P2 = null!; // [CK10]
+    private AntdUI.Input txtLogAgentFilterCk10P2 = null!; // [CK10]
+    private AntdUI.Select selLogLevelFilterCk10P2 = null!; // [CK10]
+    private AntdUI.Input txtLogSourceFilterCk10P2 = null!; // [CK10]
+    private AntdUI.Input txtLogSourceIpFilterCk10P2 = null!; // [CK10]
+    private AntdUI.Select selLogSshFilterCk10P2 = null!; // [CK10]
+    private AntdUI.Input txtLogSearchFilterCk10P2 = null!; // [CK10]
+    private AntdUI.Select selLogTimeRangeCk10P2 = null!; // [CK10]
+    private AntdUI.Select selLogSshThresholdCk10P2 = null!; // [CK10]
+    private AntdUI.Button btnClearLogFiltersCk10P2 = null!; // [CK10]
+    private AntdUI.Button btnRefreshLogsCk10P2 = null!; // [CK10]
 
-    // [CK10-P2] Hàng dưới: Chi tiết dòng log (trái) & IP nghi vấn SSH Brute-force (phải)
-    private TableLayoutPanel pnlLogsBottomGridCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Panel pnlLogDetailCardCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Label lblLogDetailTitleCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Button btnFilterBySelectedIpCk10P2 = null!; // [CK10-P2]
-    private TextBox txtLogDetailCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Panel pnlSshSuspectsCardCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Label lblSshSuspectsSummaryCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Badge badgeSshSuspectsWindowCk10P2 = null!; // [CK10-P2]
-    private AntdUI.Table tblSshSuspectsCk10P2 = null!; // [CK10-P2]
+    // [CK10] Bảng Logs tập trung đa máy (AgentLogEntryDto) + phân trang
+    private AntdUI.Panel pnlLogEntriesCardCk10P2 = null!; // [CK10]
+    private AntdUI.Label lblLogEntriesSummaryCk10P2 = null!; // [CK10]
+    private AntdUI.Button btnQuickFilterFlaggedSshCk10P2 = null!; // [CK10]
+    private AntdUI.Button btnLogsPrevPageCk10P2 = null!; // [CK10]
+    private AntdUI.Label lblLogsPageInfoCk10P2 = null!; // [CK10]
+    private AntdUI.Button btnLogsNextPageCk10P2 = null!; // [CK10]
+    private AntdUI.Table tblLogEntriesCk10P2 = null!; // [CK10]
 
-    // [CK10-P2] Màn hình 3 hoàn chỉnh: Gom Logs tập trung & tự bắt IP SSH Brute-force (CK09)
+    // [CK10] Hàng dưới: Chi tiết dòng log (trái) & IP nghi vấn SSH Brute-force (phải)
+    private TableLayoutPanel pnlLogsBottomGridCk10P2 = null!; // [CK10]
+    private AntdUI.Panel pnlLogDetailCardCk10P2 = null!; // [CK10]
+    private AntdUI.Label lblLogDetailTitleCk10P2 = null!; // [CK10]
+    private AntdUI.Button btnFilterBySelectedIpCk10P2 = null!; // [CK10]
+    private TextBox txtLogDetailCk10P2 = null!; // [CK10]
+    private AntdUI.Panel pnlSshSuspectsCardCk10P2 = null!; // [CK10]
+    private AntdUI.Label lblSshSuspectsSummaryCk10P2 = null!; // [CK10]
+    private AntdUI.Badge badgeSshSuspectsWindowCk10P2 = null!; // [CK10]
+    private AntdUI.Table tblSshSuspectsCk10P2 = null!; // [CK10]
+
+    // [CK10] Màn hình 3 hoàn chỉnh: Gom Logs tập trung & tự bắt IP SSH Brute-force (CK09)
     private Panel BuildLogsSection_Ck10P2()
     {
         var section = new Panel
@@ -589,7 +593,7 @@ public partial class OperationsCenterForm
         return section;
     }
 
-    // [CK10-P2] Helper tạo ô Input lọc Logs đồng bộ giao diện Alerts/Disk
+    // [CK10] Helper tạo ô Input lọc Logs đồng bộ giao diện Alerts/Disk
     private static AntdUI.Input CreateLogInput_Ck10P2(string name, string placeholder, int rightMargin) => new()
     {
         Name = name,
@@ -603,7 +607,7 @@ public partial class OperationsCenterForm
         AllowClear = true
     };
 
-    // [CK10-P2] Helper tạo dropdown Select lọc Logs
+    // [CK10] Helper tạo dropdown Select lọc Logs
     private static AntdUI.Select CreateLogSelect_Ck10P2(string name, object[] items, int defaultIndex, int rightMargin)
     {
         var sel = new AntdUI.Select
@@ -620,7 +624,7 @@ public partial class OperationsCenterForm
         return sel;
     }
 
-    // [CK10-P2] Cấu hình cột cho 2 bảng AntdUI.Table khớp 100% DTO thực tế của CK09 (LogContracts.cs)
+    // [CK10] Cấu hình cột cho 2 bảng AntdUI.Table khớp 100% DTO thực tế của CK09 (LogContracts.cs)
     private void ConfigureLogsTables_Ck10P2()
     {
         // 1. Bảng nhật ký tập trung (AgentLogEntryDto)
@@ -709,7 +713,7 @@ public partial class OperationsCenterForm
         });
     }
 
-    // [CK10-P2] Gắn sự kiện UI thuần túy cho Tab Logs (gọi hàm stub LoadLogsDataAsync_Ck10P2)
+    // [CK10] Gắn sự kiện UI thuần túy cho Tab Logs (gọi hàm stub LoadLogsDataAsync_Ck10P2)
     private void WireLogsUiEvents_Ck10P2()
     {
         tblLogEntriesCk10P2.CellClick += (_, e) =>
@@ -806,7 +810,7 @@ public partial class OperationsCenterForm
         };
     }
 
-    // [CK10-P2] Cập nhật banner phân quyền Tab Logs theo JWT Role (cả 3 role đều có ReadMetrics)
+    // [CK10] Cập nhật banner phân quyền Tab Logs theo JWT Role (cả 3 role đều có ReadMetrics)
     private void ApplyLogsRoleBanner_Ck10P2()
     {
         var perm = NetOpsRoleHelper.ResolvePermissions(_getCurrentAccessTokenCk10?.Invoke());
@@ -824,7 +828,7 @@ public partial class OperationsCenterForm
         }
     }
 
-    // [CK10-P2] Hiển thị chi tiết 1 AgentLogEntryDto vào khung đọc bên trái
+    // [CK10] Hiển thị chi tiết 1 AgentLogEntryDto vào khung đọc bên trái
     private void UpdateLogDetailView_Ck10P2(AgentLogEntryDto? entry)
     {
         _selectedLogEntryCk10P2 = entry;
@@ -848,7 +852,7 @@ public partial class OperationsCenterForm
             $"{entry.Message}";
     }
 
-    // [CK10-P2] Đặt lại toàn bộ bộ lọc mà không phát sinh 4 lần reload trùng nhau
+    // [CK10] Đặt lại toàn bộ bộ lọc mà không phát sinh 4 lần reload trùng nhau
     private void ResetLogFilters_Ck10P2()
     {
         _suppressLogFilterReloadCk10P2 = true;
@@ -869,7 +873,7 @@ public partial class OperationsCenterForm
         }
     }
 
-    // [CK10-P2] Ánh xạ Level log sang trạng thái màu Badge của AntdUI
+    // [CK10] Ánh xạ Level log sang trạng thái màu Badge của AntdUI
     private static AntdUI.TState ResolveLogLevelState_Ck10P2(string? level) => level switch
     {
         "Critical" => AntdUI.TState.Error,
@@ -878,17 +882,164 @@ public partial class OperationsCenterForm
         _ => AntdUI.TState.Default
     };
 
-    // TODO [CK10-P2] Bước 6: Gọi song song GET /api/logs, /api/logs/summary và /api/logs/ssh-suspects để nạp UI
-    private Task LoadLogsDataAsync_Ck10P2(int page = 1)
+    // [CK10-P2] Bước 6: Tải song song GET /api/logs, /api/logs/summary và /api/logs/ssh-suspects
+    private async Task LoadLogsDataAsync_Ck10P2(int page = 1)
     {
-        SetOpsStatus_Ck10("TODO [CK10-P2] Bước 6: Chưa nối logic tải Logs, thống kê KPI & danh sách IP SSH Brute-force.");
-        return Task.CompletedTask;
+        if (_apiClientCk10 is null)
+        {
+            SetOpsStatus_Ck10("Chưa có kết nối API tới Server (hoàn thành Bước 2 trước).", true);
+            return;
+        }
+
+        _logsLoadCtsCk10P2?.Cancel();
+        _logsLoadCtsCk10P2?.Dispose();
+        _logsLoadCtsCk10P2 = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var ct = _logsLoadCtsCk10P2.Token;
+
+        btnRefreshLogsCk10P2.Loading = true;
+        btnLogsPrevPageCk10P2.Enabled = false;
+        btnLogsNextPageCk10P2.Enabled = false;
+
+        try
+        {
+            var agentFilter = string.IsNullOrWhiteSpace(txtLogAgentFilterCk10P2.Text) ? null : txtLogAgentFilterCk10P2.Text.Trim();
+            var levelFilter = ResolveLogLevelFilter_Ck10P2(selLogLevelFilterCk10P2.Text);
+            var sourceFilter = string.IsNullOrWhiteSpace(txtLogSourceFilterCk10P2.Text) ? null : txtLogSourceFilterCk10P2.Text.Trim();
+            var sourceIpFilter = string.IsNullOrWhiteSpace(txtLogSourceIpFilterCk10P2.Text) ? null : txtLogSourceIpFilterCk10P2.Text.Trim();
+            var searchFilter = string.IsNullOrWhiteSpace(txtLogSearchFilterCk10P2.Text) ? null : txtLogSearchFilterCk10P2.Text.Trim();
+            bool? sshFilter = selLogSshFilterCk10P2.SelectedIndex switch
+            {
+                1 => true,
+                2 => false,
+                _ => null
+            };
+            var (windowMinutes, fromUtc) = ResolveLogTimeRange_Ck10P2(selLogTimeRangeCk10P2.SelectedIndex);
+            var threshold = ResolveLogThreshold_Ck10P2(selLogSshThresholdCk10P2.SelectedIndex);
+
+            badgeSshSuspectsWindowCk10P2.Text = $"Cửa sổ: {windowMinutes}p · ≥ {threshold} lần";
+
+            var logsTask = _apiClientCk10.GetAgentLogsAsync(
+                agentFilter, levelFilter, sourceFilter, sourceIpFilter, sshFilter, searchFilter,
+                fromUtc, toUtc: null, page, LogsPageSizeCk10P2, ct);
+            var summaryTask = _apiClientCk10.GetLogSummaryAsync(agentFilter, windowMinutes, threshold, ct);
+            var suspectsTask = _apiClientCk10.GetSshBruteForceSuspectsAsync(agentFilter, windowMinutes, threshold, ct);
+
+            await Task.WhenAll(logsTask, summaryTask, suspectsTask);
+            if (IsDisposed || ct.IsCancellationRequested)
+                return;
+
+            var logsRes = await logsTask;
+            var summaryRes = await summaryTask;
+            var suspectsRes = await suspectsTask;
+
+            // 1. Xử lý bảng Logs tập trung
+            if (logsRes.IsSuccess && logsRes.Data is not null)
+            {
+                var paged = logsRes.Data;
+                _logsCurrentPageCk10P2 = paged.Page;
+                _logsTotalPagesCk10P2 = Math.Max(1, (int)Math.Ceiling(paged.TotalCount / (double)paged.PageSize));
+                _logEntriesCk10P2 = paged.Items.ToList();
+
+                tblLogEntriesCk10P2.EmptyText = "Không có dòng log nào khớp bộ lọc hiện tại.";
+                tblLogEntriesCk10P2.DataSource = _logEntriesCk10P2;
+                tblLogEntriesCk10P2.SelectedIndex = _logEntriesCk10P2.Count > 0 ? 1 : -1;
+                UpdateLogDetailView_Ck10P2(_logEntriesCk10P2.FirstOrDefault());
+
+                lblLogEntriesSummaryCk10P2.Text = $"Nhật ký tập trung ({paged.TotalCount} bản ghi)";
+                lblLogsPageInfoCk10P2.Text = $"Trang {_logsCurrentPageCk10P2} / {_logsTotalPagesCk10P2}";
+                btnLogsPrevPageCk10P2.Enabled = _logsCurrentPageCk10P2 > 1;
+                btnLogsNextPageCk10P2.Enabled = _logsCurrentPageCk10P2 < _logsTotalPagesCk10P2;
+            }
+            else
+            {
+                _logEntriesCk10P2.Clear();
+                tblLogEntriesCk10P2.EmptyText = logsRes.IsForbidden
+                    ? "Tài khoản hiện tại không có quyền ReadMetrics để đọc Logs (HTTP 403)."
+                    : logsRes.StatusCode == 503
+                        ? "Server chưa sẵn sàng PostgreSQL cho CK09 Logs (HTTP 503)."
+                        : logsRes.ErrorMessage ?? "Không tải được danh sách logs.";
+                tblLogEntriesCk10P2.DataSource = new List<AgentLogEntryDto>();
+                UpdateLogDetailView_Ck10P2(null);
+                lblLogEntriesSummaryCk10P2.Text = $"Nhật ký tập trung (Lỗi HTTP {logsRes.StatusCode})";
+                SetOpsStatus_Ck10(logsRes.ErrorMessage ?? "Không tải được logs từ Server.", true);
+            }
+
+            // 2. Xử lý 5 thẻ KPI thống kê (GET /api/logs/summary)
+            if (summaryRes.IsSuccess && summaryRes.Data is not null)
+            {
+                var s = summaryRes.Data;
+                lblKpiLogWarnCk10P2.Text = s.WarningCount.ToString();
+                lblKpiLogErrorCk10P2.Text = s.ErrorCount.ToString();
+                lblKpiLogCritCk10P2.Text = s.CriticalCount.ToString();
+                lblKpiLogSshFailCk10P2.Text = s.SshFailureCount.ToString();
+                lblKpiLogFlaggedIpCk10P2.Text = s.FlaggedIpCount.ToString();
+            }
+
+            // 3. Xử lý bảng IP nghi vấn SSH Brute-force (GET /api/logs/ssh-suspects)
+            if (suspectsRes.IsSuccess && suspectsRes.Data is not null)
+            {
+                _sshSuspectsCk10P2 = suspectsRes.Data;
+                var flaggedCount = _sshSuspectsCk10P2.Count(x => x.IsFlagged);
+                tblSshSuspectsCk10P2.EmptyText = "Không có IP nào dò mật khẩu SSH trong cửa sổ đang chọn.";
+                tblSshSuspectsCk10P2.DataSource = _sshSuspectsCk10P2.ToList();
+                lblSshSuspectsSummaryCk10P2.Text = $"IP nghi vấn SSH Brute-force ({flaggedCount} bị đánh dấu / {_sshSuspectsCk10P2.Count} IP)";
+                badgeSshSuspectsWindowCk10P2.State = flaggedCount > 0 ? AntdUI.TState.Error : AntdUI.TState.Success;
+            }
+            else
+            {
+                _sshSuspectsCk10P2.Clear();
+                tblSshSuspectsCk10P2.EmptyText = suspectsRes.ErrorMessage ?? "Không tải được danh sách IP SSH.";
+                tblSshSuspectsCk10P2.DataSource = new List<SshBruteForceSuspectDto>();
+                lblSshSuspectsSummaryCk10P2.Text = $"IP nghi vấn SSH (Lỗi HTTP {suspectsRes.StatusCode})";
+            }
+
+            if (logsRes.IsSuccess)
+                SetOpsStatus_Ck10($"Đã tải {_logEntriesCk10P2.Count} log (trang {_logsCurrentPageCk10P2}/{_logsTotalPagesCk10P2}) và {_sshSuspectsCk10P2.Count} IP SSH (cửa sổ {windowMinutes}p).");
+        }
+        catch (OperationCanceledException)
+        {
+            // Bỏ qua request cũ khi người dùng đổi bộ lọc liên tục hoặc đóng Form
+        }
+        finally
+        {
+            if (!IsDisposed)
+                btnRefreshLogsCk10P2.Loading = false;
+        }
     }
 
-    // TODO [CK10-P2] Bước 6: Hủy và giải phóng CancellationTokenSource của Tab Logs khi đóng Form
+    // [CK10-P2] Bước 6: Hủy & giải phóng CancellationTokenSource của Tab Logs khi đóng Form
     private void DisposeLogsResources_Ck10P2()
     {
-        // TODO [CK10-P2] Bước 6: Hủy và Dispose _logsLoadCtsCk10P2
+        _logsLoadCtsCk10P2?.Cancel();
+        _logsLoadCtsCk10P2?.Dispose();
+        _logsLoadCtsCk10P2 = null;
     }
+
+    // [CK10-P2] Helper đọc giá trị các bộ lọc UI sang query params CK09
+    private static string? ResolveLogLevelFilter_Ck10P2(string? text) =>
+        string.IsNullOrWhiteSpace(text) || string.Equals(text.Trim(), "All", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : text.Trim();
+
+    private static (int WindowMinutes, DateTime? FromUtc) ResolveLogTimeRange_Ck10P2(int selectedIndex)
+    {
+        var now = DateTime.UtcNow;
+        return selectedIndex switch
+        {
+            0 => (15, now.AddMinutes(-15)),
+            1 => (60, now.AddMinutes(-60)),
+            2 => (360, now.AddMinutes(-360)),
+            3 => (1440, now.AddMinutes(-1440)),
+            _ => (1440, null)
+        };
+    }
+
+    private static int ResolveLogThreshold_Ck10P2(int selectedIndex) => selectedIndex switch
+    {
+        1 => 3,
+        2 => 10,
+        3 => 20,
+        _ => 5
+    };
 }
 // === [CK10 - LOGS UI] END ===

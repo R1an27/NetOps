@@ -2018,7 +2018,7 @@ public partial class OperationsCenterForm : AntdUI.Window
         }
         else
         {
-            SetOpsStatus_Ck10("Tab Logs (CK09) đang ở chế độ Placeholder — sẽ tích hợp ở Đợt 2.");
+            await LoadLogsDataAsync_Ck10P2(_logsCurrentPageCk10P2); // [CK10]
         }
     }
 
@@ -2145,6 +2145,12 @@ public partial class OperationsCenterForm : AntdUI.Window
         SetOpsStatus_Ck10(
             $"SignalR [{notification.EventType}]: {incoming.RuleName ?? incoming.MetricType} ({incoming.AgentId}) — {incoming.Summary}",
             string.Equals(notification.EventType, "Fired", StringComparison.OrdinalIgnoreCase));
+        // [CK10] CK09 tái sử dụng SignalR AlertNotification khi phát hiện SSH brute-force
+        if (_activeSectionCk10 == OperationsSectionCk10.Logs
+            && string.Equals(incoming.MetricType, "ssh_bruteforce", StringComparison.OrdinalIgnoreCase))
+        {
+            _ = LoadLogsDataAsync_Ck10P2(_logsCurrentPageCk10P2);
+        }
     }
 
     // [CK10] Bước 3: Xác nhận tiếp nhận cảnh báo (Acknowledge) qua POST /api/alerts/events/{id}/acknowledge
