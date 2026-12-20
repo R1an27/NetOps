@@ -42,6 +42,16 @@ public partial class OperationsCenterForm : AntdUI.Window
     private bool _canRunOperationsCk10; // [CK10]
     private const int AlertsPageSizeCk10 = 20; // [CK10]
 
+    // [CK10] Bộ gọi REST API, CancellationToken và cache dữ liệu cho Bước 2-4
+    private OperationsCenterApiClient? _apiClientCk10; // [CK10]
+    private CancellationTokenSource? _alertsLoadCtsCk10; // [CK10]
+    private CancellationTokenSource? _diskLoadCtsCk10; // [CK10]
+    private List<AlertEventDto> _alertEventsCk10 = new(); // [CK10]
+    private List<AlertRuleInfoDto> _alertRulesCk10 = new(); // [CK10]
+    private List<DiskCleanupProposalDto> _diskProposalsCk10 = new(); // [CK10]
+    private bool _acknowledgingAlertCk10; // [CK10]
+    private bool _diskActionRunningCk10; // [CK10]
+
     // [CK10] Header & khung điều hướng chính (Sidebar trái + Nội dung phải + Footer)
     private AntdUI.PageHeader titleBarCk10 = null!; // [CK10]
     private AntdUI.Panel pnlNavSidebarCk10 = null!; // [CK10]
@@ -1971,18 +1981,29 @@ public partial class OperationsCenterForm : AntdUI.Window
         UpdateActionButtonsState_Ck10();
     }
 
-    // TODO [CK10] Bước 2: Khởi tạo OperationsCenterApiClient dùng chung trong suốt vòng đời cửa sổ
+    // [CK10] Bước 2: Khởi tạo OperationsCenterApiClient dùng chung trong suốt vòng đời cửa sổ
     private void InitializeApiClient_Ck10()
     {
-        // TODO [CK10] Bước 2: Tạo instance OperationsCenterApiClient từ _serverBaseUrlCk10 và _getValidTokenAsyncCk10
+        if (_apiClientCk10 is not null || string.IsNullOrWhiteSpace(_serverBaseUrlCk10) || _getValidTokenAsyncCk10 is null)
+            return;
+
+        _apiClientCk10 = new OperationsCenterApiClient(_serverBaseUrlCk10, _getValidTokenAsyncCk10);
     }
 
-    // TODO [CK10] Bước 2: Giải phóng OperationsCenterApiClient và hủy CancellationToken đang chạy khi đóng Form
+    // [CK10] Bước 2: Giải phóng OperationsCenterApiClient và hủy CancellationToken đang chạy khi đóng Form
     private void DisposeApiClient_Ck10()
     {
-        // TODO [CK10] Bước 2: Hủy CancellationTokenSource và gọi Dispose() cho API Client
-    }
+        _alertsLoadCtsCk10?.Cancel();
+        _alertsLoadCtsCk10?.Dispose();
+        _alertsLoadCtsCk10 = null;
 
+        _diskLoadCtsCk10?.Cancel();
+        _diskLoadCtsCk10?.Dispose();
+        _diskLoadCtsCk10 = null;
+
+        _apiClientCk10?.Dispose();
+        _apiClientCk10 = null;
+    }
     // TODO [CK10] Bước 3 & Bước 4: Tự tải dữ liệu khi chuyển sang mục Alerts hoặc DiskCleanup
     private void OnSectionActivated_Ck10(OperationsSectionCk10 section)
     {
