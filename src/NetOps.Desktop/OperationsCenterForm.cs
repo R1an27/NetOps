@@ -2004,30 +2004,218 @@ public partial class OperationsCenterForm : AntdUI.Window
         _apiClientCk10?.Dispose();
         _apiClientCk10 = null;
     }
-    // TODO [CK10] Bước 3 & Bước 4: Tự tải dữ liệu khi chuyển sang mục Alerts hoặc DiskCleanup
-    private void OnSectionActivated_Ck10(OperationsSectionCk10 section)
+    // [CK10] Bước 3 & Bước 4: Tự tải dữ liệu khi người dùng chuyển sang mục Alerts hoặc DiskCleanup
+    private async void OnSectionActivated_Ck10(OperationsSectionCk10 section)
     {
-        // TODO [CK10] Bước 3 & 4: Khi section == Alerts -> gọi LoadAlertsDataAsync_Ck10(); khi section == DiskCleanup -> gọi LoadDiskProposalsAsync_Ck10()
+        if (section == OperationsSectionCk10.Alerts)
+        {
+            await LoadAlertsDataAsync_Ck10(_alertsCurrentPageCk10);
+        }
+        else if (section == OperationsSectionCk10.DiskCleanup)
+        {
+            PopulateKnownAgentsForDryRun_Ck10();
+            await LoadDiskProposalsAsync_Ck10();
+        }
+        else
+        {
+            SetOpsStatus_Ck10("Tab Logs (CK09) đang ở chế độ Placeholder — sẽ tích hợp ở Đợt 2.");
+        }
     }
 
-    // TODO [CK10] Bước 3: Gọi GET /api/alerts/events và GET /api/alerts/rules để hiển thị dữ liệu Cảnh báo (CK06)
-    private Task LoadAlertsDataAsync_Ck10(int page = 1)
+    // [CK10] Bước 3: Tải song song danh sách sự kiện (lọc + phân trang) và danh sách Alert Rules (chỉ đọc)
+    private async Task LoadAlertsDataAsync_Ck10(int page = 1)
     {
-        SetOpsStatus_Ck10("TODO [CK10] Bước 3: Chưa nối logic tải danh sách Cảnh báo & Alert Rules.");
-        return Task.CompletedTask;
+        if (_apiClientCk10 is null)
+        {
+            SetOpsStatus_Ck10("Chưa có kết nối API tới Server.", true);
+            return;
+        }
+
+        _alertsLoadCtsCk10?.Cancel();
+        _alertsLoadCtsCk10?.Dispose();
+        _alertsLoadCtsCk10 = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var ct = _alertsLoadCtsCk10.Token;
+
+        btnRefreshAlertsCk10.Loading = true;
+        btnAlertsPrevPageCk10.Enabled = false;
+        btnAlertsNextPageCk10.Enabled = false;
+
+        try
+        {
+            var agentFilter = string.IsNullOrWhiteSpace(txtAlertAgentFilterCk10.Text)
+                ? null
+                : txtAlertAgentFilterCk10.Text.Trim();
+            var statusFilter = NormalizeFilterAll_Ck10(selAlertStatusFilterCk10.Text);
+            var severityFilter = NormalizeFilterAll_Ck10(selAlertSeverityFilterCk10.Text);
+            var metricFilter = NormalizeFilterAll_Ck10(selAlertMetricFilterCk10.Text);
+
+            var eventsTask = _apiClientCk10.GetAlertEventsAsync(
+                agentFilter, statusFilter, severityFilter, metricFilter, page, AlertsPageSizeCk10, ct);
+            var rulesTask = _apiClientCk10.GetAlertRulesAsync(ct);
+
+            await Task.WhenAll(eventsTask, rulesTask);
+            if (IsDisposed || ct.IsCancellationRequested)
+                return;
+
+            var eventsRes = await eventsTask;
+            var rulesRes = await rulesTask;
+
+            if (eventsRes.IsSuccess && eventsRes.Data is not null)
+            {
+                var paged = eventsRes.Data;
+                _alertsCurrentPageCk10 = paged.Page;
+                _alertsTotalPagesCk10 = Math.Max(1, (int)Math.Ceiling(paged.TotalCount / (double)paged.PageSize));
+                _alertEventsCk10 = paged.Items.ToList();
+
+                tblAlertEventsCk10.DataSource = _alertEventsCk10;
+                tblAlertEventsCk10.SelectedIndex = _alertEventsCk10.Count > 0 ? 1 : -1;
+                UpdateAlertDetailView_Ck10(_alertEventsCk10.FirstOrDefault());
+
+                lblAlertEventsSummaryCk10.Text = $"Sự kiện cảnh báo ({paged.TotalCount} bản ghi)";
+                lblAlertsPageInfoCk10.Text = $"Trang {_alertsCurrentPageCk10} / {_alertsTotalPagesCk10}";
+                btnAlertsPrevPageCk10.Enabled = _alertsCurrentPageCk10 > 1;
+                btnAlertsNextPageCk10.Enabled = _alertsCurrentPageCk10 < _alertsTotalPagesCk10;
+            }
+            else
+            {
+                lblAlertEventsSummaryCk10.Text = "Không tải được sự kiện cảnh báo";
+                SetOpsStatus_Ck10(eventsRes.ErrorMessage ?? "Lỗi tải danh sách sự kiện cảnh báo.", true);
+            }
+
+            if (rulesRes.IsSuccess && rulesRes.Data is not null)
+            {
+                _alertRulesCk10 = rulesRes.Data;
+                tblAlertRulesCk10.DataSource = _alertRulesCk10.ToList();
+                lblAlertRulesSummaryCk10.Text = $"Quy tắc cảnh báo ({_alertRulesCk10.Count} rule · Chỉ đọc Prometheus YAML)";
+            }
+            else
+            {
+                _alertRulesCk10.Clear();
+                tblAlertRulesCk10.DataSource = new List<AlertRuleInfoDto>();
+                lblAlertRulesSummaryCk10.Text = $"Quy tắc cảnh báo (Prometheus tạm gián đoạn: {rulesRes.StatusCode})";
+            }
+
+            UpdateAlertKpis_Ck10();
+            if (eventsRes.IsSuccess)
+                SetOpsStatus_Ck10($"Đã tải {_alertEventsCk10.Count} sự kiện (trang {_alertsCurrentPageCk10}/{_alertsTotalPagesCk10}) và {_alertRulesCk10.Count} alert rule.");
+        }
+        catch (OperationCanceledException)
+        {
+            // Người dùng đổi bộ lọc liên tục hoặc đóng Form — bỏ qua request cũ
+        }
+        finally
+        {
+            if (!IsDisposed)
+                btnRefreshAlertsCk10.Loading = false;
+        }
     }
 
-    // TODO [CK10] Bước 3: Nhận gói tin AlertNotificationDto từ SignalR trên Form1 để cập nhật realtime lên bảng Cảnh báo
+    // [CK10] Bước 3: Nhận sự kiện SignalR AlertNotification từ Form1 để cập nhật realtime lên bảng Cảnh báo
     public void HandleRealtimeAlertNotification_Ck10(AlertNotificationDto notification)
     {
-        // TODO [CK10] Bước 3: Cập nhật KPI, chèn/làm mới sự kiện trên tblAlertEventsCk10 và bật badgeNavAlertDotCk10 nếu đang ở tab khác
+        if (IsDisposed)
+            return;
+
+        var incoming = notification.Alert;
+        var existingIndex = _alertEventsCk10.FindIndex(x => x.Id == incoming.Id);
+        if (existingIndex >= 0)
+            _alertEventsCk10[existingIndex] = incoming;
+        else
+            _alertEventsCk10.Insert(0, incoming);
+
+        tblAlertEventsCk10.DataSource = _alertEventsCk10.ToList();
+        if (_selectedAlertCk10 is not null && _selectedAlertCk10.Id == incoming.Id)
+            UpdateAlertDetailView_Ck10(incoming);
+
+        UpdateAlertKpis_Ck10();
+
+        badgeAlertsRealtimeCk10.Text = $"Realtime: {notification.EventType} · {incoming.AgentId}";
+        badgeAlertsRealtimeCk10.State = string.Equals(notification.EventType, "Resolved", StringComparison.OrdinalIgnoreCase)
+            ? AntdUI.TState.Success
+            : string.Equals(notification.EventType, "Acknowledged", StringComparison.OrdinalIgnoreCase)
+                ? AntdUI.TState.Warn
+                : AntdUI.TState.Error;
+
+        if (_activeSectionCk10 != OperationsSectionCk10.Alerts
+            && string.Equals(notification.EventType, "Fired", StringComparison.OrdinalIgnoreCase))
+        {
+            UpdateSidebarAlertBadge_Ck10(_unreadRealtimeAlertsCk10 + 1);
+        }
+
+        SetOpsStatus_Ck10(
+            $"SignalR [{notification.EventType}]: {incoming.RuleName ?? incoming.MetricType} ({incoming.AgentId}) — {incoming.Summary}",
+            string.Equals(notification.EventType, "Fired", StringComparison.OrdinalIgnoreCase));
     }
 
-    // TODO [CK10] Bước 3: Gọi POST /api/alerts/events/{id}/acknowledge để xác nhận tiếp nhận cảnh báo (Admin/Operator)
-    private Task AcknowledgeSelectedAlertAsync_Ck10()
+    // [CK10] Bước 3: Xác nhận tiếp nhận cảnh báo (Acknowledge) qua POST /api/alerts/events/{id}/acknowledge
+    private async Task AcknowledgeSelectedAlertAsync_Ck10()
     {
-        SetOpsStatus_Ck10("TODO [CK10] Bước 3: Chưa nối logic Acknowledge cảnh báo.");
-        return Task.CompletedTask;
+        if (_acknowledgingAlertCk10 || _apiClientCk10 is null || !_canRunOperationsCk10 || _selectedAlertCk10 is null)
+            return;
+
+        if (!string.Equals(_selectedAlertCk10.Status, "Firing", StringComparison.OrdinalIgnoreCase))
+        {
+            SetOpsStatus_Ck10("Chỉ có thể Acknowledge sự kiện đang ở trạng thái Firing.");
+            return;
+        }
+
+        _acknowledgingAlertCk10 = true;
+        btnAcknowledgeAlertCk10.Loading = true;
+        btnAcknowledgeAlertCk10.Enabled = false;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var res = await _apiClientCk10.AcknowledgeAlertAsync(_selectedAlertCk10.Id, cts.Token);
+            if (IsDisposed)
+                return;
+
+            if (!res.IsSuccess || res.Data is null)
+            {
+                SetOpsStatus_Ck10(res.ErrorMessage ?? "Không thể Acknowledge cảnh báo.", true);
+                if (res.IsConflict)
+                    await LoadAlertsDataAsync_Ck10(_alertsCurrentPageCk10);
+                return;
+            }
+
+            var updated = res.Data;
+            var idx = _alertEventsCk10.FindIndex(x => x.Id == updated.Id);
+            if (idx >= 0)
+                _alertEventsCk10[idx] = updated;
+
+            tblAlertEventsCk10.DataSource = _alertEventsCk10.ToList();
+            UpdateAlertDetailView_Ck10(updated);
+            UpdateAlertKpis_Ck10();
+            SetOpsStatus_Ck10($"Đã xác nhận tiếp nhận cảnh báo {updated.Id:N} bởi {updated.AcknowledgedBy}.");
+        }
+        catch (OperationCanceledException)
+        {
+            if (!IsDisposed) SetOpsStatus_Ck10("Yêu cầu Acknowledge quá thời gian chờ.", true);
+        }
+        finally
+        {
+            _acknowledgingAlertCk10 = false;
+            if (!IsDisposed)
+            {
+                btnAcknowledgeAlertCk10.Loading = false;
+                UpdateActionButtonsState_Ck10();
+            }
+        }
+    }
+
+    // [CK10] Helper cập nhật 3 thẻ KPI trên màn hình Cảnh báo
+    private void UpdateAlertKpis_Ck10()
+    {
+        lblKpiFiringCountCk10.Text = _alertEventsCk10.Count(x => string.Equals(x.Status, "Firing", StringComparison.OrdinalIgnoreCase)).ToString();
+        lblKpiAckCountCk10.Text = _alertEventsCk10.Count(x => string.Equals(x.Status, "Acknowledged", StringComparison.OrdinalIgnoreCase)).ToString();
+        lblKpiRulesCountCk10.Text = _alertRulesCk10.Count.ToString();
+    }
+
+    private static string? NormalizeFilterAll_Ck10(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || string.Equals(value.Trim(), "All", StringComparison.OrdinalIgnoreCase))
+            return null;
+        return value.Trim();
     }
 
     // TODO [CK10] Bước 4: Gọi GET /api/disk-cleanup/proposals và xử lý êm ái lỗi 403 Forbidden đối với NetOpsViewer

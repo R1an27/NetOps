@@ -2,7 +2,8 @@
 // File: Form1.OperationsCenter.cs
 // Vai trò: Dựng thanh truy cập nhanh "Trung tâm điều khiển (CK10)" trên Form1 (không sửa Form1.Designer.cs),
 //          quản lý vòng đời cửa sổ modeless OperationsCenterForm và giữ 2 hàm stub "// TODO [CK10]" cho Role + SignalR.
-
+using Microsoft.AspNetCore.SignalR.Client;
+using NetOps.Shared; // [CK10]
 namespace NetOps.Desktop;
 
 partial class Form1
@@ -215,10 +216,31 @@ partial class Form1
         _opsCenterFormCk10?.ApplyRolePermissions_Ck10();
     }
 
-    // TODO [CK10] Bước 3: Đăng ký _hubConnection.On<AlertNotificationDto>("AlertNotification", ...) và cập nhật an toàn qua RunOnUiAsync
+    // [CK10] Bước 3: Đăng ký nhận thông báo cảnh báo realtime từ group netops-alerts
     private void RegisterAlertSignalR_Ck10()
     {
-        // TODO [CK10] Bước 3: Lắng nghe sự kiện "AlertNotification" từ group netops-alerts
+        _hubConnection.On<AlertNotificationDto>("AlertNotification", ReceiveAlertNotificationAsync_Ck10);
+    }
+
+    // [CK10] Đẩy sự kiện SignalR từ luồng nền về UI thread an toàn qua RunOnUiAsync
+    private Task ReceiveAlertNotificationAsync_Ck10(AlertNotificationDto notification)
+    {
+        return RunOnUiAsync(() =>
+        {
+            if (_opsCenterFormCk10 is { IsDisposed: false })
+            {
+                _opsCenterFormCk10.HandleRealtimeAlertNotification_Ck10(notification);
+            }
+            else if (string.Equals(notification.EventType, "Fired", StringComparison.OrdinalIgnoreCase))
+            {
+                UpdateUnreadAlertBadge_Ck10(_unreadAlertCountCk10 + 1);
+            }
+
+            var alert = notification.Alert;
+            SetStatus(
+                $"[{notification.EventType}] {alert.RuleName ?? alert.MetricType} trên {alert.AgentId}: {alert.Summary}",
+                string.Equals(notification.EventType, "Fired", StringComparison.OrdinalIgnoreCase));
+        });
     }
 }
 // === [CK10] END ===
