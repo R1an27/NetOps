@@ -2218,32 +2218,289 @@ public partial class OperationsCenterForm : AntdUI.Window
         return value.Trim();
     }
 
-    // TODO [CK10] Bước 4: Gọi GET /api/disk-cleanup/proposals và xử lý êm ái lỗi 403 Forbidden đối với NetOpsViewer
-    private Task LoadDiskProposalsAsync_Ck10()
+    // [CK10] Bước 4: Tải danh sách đề xuất dọn Disk từ GET /api/disk-cleanup/proposals (xử lý êm ái 403 cho Viewer)
+    private async Task LoadDiskProposalsAsync_Ck10()
     {
-        SetOpsStatus_Ck10("TODO [CK10] Bước 4: Chưa nối logic tải danh sách đề xuất dọn Disk.");
-        return Task.CompletedTask;
+        if (_apiClientCk10 is null)
+        {
+            SetOpsStatus_Ck10("Chưa có kết nối API tới Server.", true);
+            return;
+        }
+
+        _diskLoadCtsCk10?.Cancel();
+        _diskLoadCtsCk10?.Dispose();
+        _diskLoadCtsCk10 = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var ct = _diskLoadCtsCk10.Token;
+
+        btnRefreshProposalsCk10.Loading = true;
+        try
+        {
+            var agentFilter = string.IsNullOrWhiteSpace(txtDiskAgentFilterCk10.Text)
+                ? null
+                : txtDiskAgentFilterCk10.Text.Trim();
+            var statusFilter = NormalizeFilterAll_Ck10(selDiskStatusFilterCk10.Text);
+
+            var res = await _apiClientCk10.GetDiskCleanupProposalsAsync(agentFilter, statusFilter, limit: 50, ct);
+            if (IsDisposed || ct.IsCancellationRequested)
+                return;
+
+            if (res.IsForbidden)
+            {
+                _diskProposalsCk10.Clear();
+                tblDiskProposalsCk10.EmptyText = "Tài khoản NetOpsViewer không có quyền RunCommands để truy cập danh sách đề xuất dọn Disk (HTTP 403).";
+                tblDiskProposalsCk10.DataSource = new List<DiskCleanupProposalDto>();
+                UpdateProposalDetailView_Ck10(null);
+                lblProposalsSummaryCk10.Text = "Danh sách đề xuất dọn Disk (Bị giới hạn quyền Viewer - 403)";
+                SetOpsStatus_Ck10("Chế độ Read-only (Viewer): Server từ chối truy cập đề xuất dọn Disk (403 Forbidden).", false);
+                return;
+            }
+
+            if (!res.IsSuccess || res.Data is null)
+            {
+                SetOpsStatus_Ck10(res.ErrorMessage ?? "Không tải được danh sách đề xuất dọn Disk.", true);
+                return;
+            }
+
+            var previousId = _selectedProposalCk10?.ProposalId;
+            _diskProposalsCk10 = res.Data;
+            tblDiskProposalsCk10.EmptyText = "Chưa có đề xuất dọn Disk nào khớp bộ lọc.";
+            tblDiskProposalsCk10.DataSource = _diskProposalsCk10.ToList();
+
+            var selectedIndex = previousId.HasValue
+                ? _diskProposalsCk10.FindIndex(p => p.ProposalId == previousId.Value)
+                : (_diskProposalsCk10.Count > 0 ? 0 : -1);
+            if (selectedIndex < 0 && _diskProposalsCk10.Count > 0)
+                selectedIndex = 0;
+
+            tblDiskProposalsCk10.SelectedIndex = selectedIndex >= 0 ? selectedIndex + 1 : -1;
+            UpdateProposalDetailView_Ck10(selectedIndex >= 0 ? _diskProposalsCk10[selectedIndex] : null);
+
+            lblProposalsSummaryCk10.Text = $"Danh sách đề xuất dọn Disk ({_diskProposalsCk10.Count} đề xuất)";
+            SetOpsStatus_Ck10($"Đã tải {_diskProposalsCk10.Count} đề xuất dọn Disk.");
+        }
+        catch (OperationCanceledException)
+        {
+            // Bỏ qua khi người dùng bấm tải lại hoặc đóng cửa sổ
+        }
+        finally
+        {
+            if (!IsDisposed)
+                btnRefreshProposalsCk10.Loading = false;
+        }
     }
 
-    // TODO [CK10] Bước 4: Gọi Hub RequestDiskCleanupDryRun cho Agent đang chọn trên selDryRunAgentCk10
-    private Task TriggerNewDryRunScanAsync_Ck10()
+    // [CK10] Bước 4: Khởi tạo quét Dry-run mới qua SignalR Hub RequestDiskCleanupDryRun (chờ Agent tối đa 30s)
+    private async Task TriggerNewDryRunScanAsync_Ck10()
     {
-        SetOpsStatus_Ck10("TODO [CK10] Bước 4: Chưa nối logic quét Dry-run mới qua SignalR Hub.");
-        return Task.CompletedTask;
+        if (_diskActionRunningCk10 || !_canRunOperationsCk10)
+            return;
+
+        if (_hubConnectionCk10 is null || _hubConnectionCk10.State != HubConnectionState.Connected)
+        {
+            SetOpsStatus_Ck10("SignalR chưa kết nối, không thể gửi lệnh quét Dry-run.", true);
+            return;
+        }
+
+        var agentId = ResolveSelectedDryRunAgentId_Ck10();
+        if (string.IsNullOrWhiteSpace(agentId))
+        {
+            SetOpsStatus_Ck10("Vui lòng chọn một Agent ở ô bên cạnh để quét Dry-run.", true);
+            return;
+        }
+
+        _diskActionRunningCk10 = true;
+        btnNewDryRunScanCk10.Loading = true;
+        SetDiskButtonsBusy_Ck10(true);
+        SetOpsStatus_Ck10($"Đang gửi yêu cầu quét Dry-run xuống Agent {agentId}...");
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+            var created = await _hubConnectionCk10.InvokeAsync<DiskCleanupProposalDto>(
+                "RequestDiskCleanupDryRun",
+                agentId,
+                true,
+                cts.Token);
+
+            if (IsDisposed)
+                return;
+
+            _selectedProposalCk10 = created;
+            await LoadDiskProposalsAsync_Ck10();
+            SetOpsStatus_Ck10(
+                $"Đã tạo đề xuất Dry-run {created.ProposalId:N} cho {created.AgentId} (ước tính giải phóng {MetricsFormatter.FormatBytes(created.EstimatedReclaimBytes)}).");
+        }
+        catch (Exception ex)
+        {
+            if (!IsDisposed)
+                SetOpsStatus_Ck10($"Quét Dry-run thất bại: {ex.Message}", true);
+        }
+        finally
+        {
+            _diskActionRunningCk10 = false;
+            if (!IsDisposed)
+            {
+                btnNewDryRunScanCk10.Loading = false;
+                SetDiskButtonsBusy_Ck10(false);
+            }
+        }
     }
 
-    // TODO [CK10] Bước 4: Xác nhận HITL và gọi POST /api/disk-cleanup/proposals/{id}/approve kèm các TargetKey đã tích chọn
-    private Task ApproveSelectedProposalAsync_Ck10()
+    // [CK10] Bước 4: Xác nhận HITL và gọi POST /api/disk-cleanup/proposals/{id}/approve thực thi ngay lập tức
+    private async Task ApproveSelectedProposalAsync_Ck10()
     {
-        SetOpsStatus_Ck10("TODO [CK10] Bước 4: Chưa nối logic Approve đề xuất dọn Disk.");
-        return Task.CompletedTask;
+        if (_diskActionRunningCk10 || _apiClientCk10 is null || !_canRunOperationsCk10 || _selectedProposalCk10 is null)
+            return;
+
+        if (!string.Equals(_selectedProposalCk10.Status, "PendingApproval", StringComparison.OrdinalIgnoreCase))
+        {
+            SetOpsStatus_Ck10("Chỉ có thể phê duyệt đề xuất đang ở trạng thái PendingApproval.");
+            return;
+        }
+
+        var selectedItems = clbProposalTargetsCk10.CheckedItems.OfType<ProposalTargetItemCk10>().ToList();
+        if (selectedItems.Count == 0)
+        {
+            MessageBox.Show(this, "Vui lòng tích chọn ít nhất 1 thư mục rác hợp lệ trong danh sách whitelist.", "HITL Validation");
+            return;
+        }
+
+        var selectedKeys = selectedItems.Select(x => x.Target.TargetKey).ToList();
+        var selectedBytes = selectedItems.Sum(x => x.Target.ReclaimableBytes);
+
+        var confirm = MessageBox.Show(
+            this,
+            $"Xác nhận phê duyệt dọn Disk (HITL Runbook)?\n\n" +
+            $"• Agent: {_selectedProposalCk10.AgentId}\n" +
+            $"• Số mục whitelist đã chọn: {selectedKeys.Count}\n" +
+            $"• Dung lượng dự kiến giải phóng: {MetricsFormatter.FormatBytes(selectedBytes)}\n" +
+            $"• Chế độ thực thi: Chạy ngay lập tức (contract chưa có hẹn giờ).\n\n" +
+            $"Các tệp rác hợp lệ trong các thư mục đã chọn sẽ bị xóa vĩnh viễn.",
+            "Confirm Disk Cleanup (CK08/CK10)",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning);
+
+        if (confirm != DialogResult.Yes)
+            return;
+
+        _diskActionRunningCk10 = true;
+        btnApproveProposalCk10.Loading = true;
+        SetDiskButtonsBusy_Ck10(true);
+        SetOpsStatus_Ck10($"Đang phê duyệt và chờ Agent {_selectedProposalCk10.AgentId} dọn rác...");
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(70));
+            var res = await _apiClientCk10.ApproveDiskCleanupProposalAsync(_selectedProposalCk10.ProposalId, selectedKeys, cts.Token);
+            if (IsDisposed)
+                return;
+
+            if (!res.IsSuccess || res.Data is null)
+            {
+                SetOpsStatus_Ck10(res.ErrorMessage ?? "Phê duyệt dọn Disk thất bại.", true);
+                if (res.IsConflict)
+                    await LoadDiskProposalsAsync_Ck10();
+                return;
+            }
+
+            _selectedProposalCk10 = res.Data;
+            await LoadDiskProposalsAsync_Ck10();
+            SetOpsStatus_Ck10(
+                $"Hoàn tất dọn Disk ({res.Data.Status}) — đã giải phóng {MetricsFormatter.FormatBytes(res.Data.ActualReclaimBytes ?? 0)}.");
+        }
+        catch (OperationCanceledException)
+        {
+            if (!IsDisposed) SetOpsStatus_Ck10("Thao tác Approve bị quá thời gian chờ.", true);
+        }
+        finally
+        {
+            _diskActionRunningCk10 = false;
+            if (!IsDisposed)
+            {
+                btnApproveProposalCk10.Loading = false;
+                SetDiskButtonsBusy_Ck10(false);
+            }
+        }
     }
 
-    // TODO [CK10] Bước 4: Gọi POST /api/disk-cleanup/proposals/{id}/reject kèm lý do từ chối trên txtRejectReasonCk10
-    private Task RejectSelectedProposalAsync_Ck10()
+    // [CK10] Bước 4: Gọi POST /api/disk-cleanup/proposals/{id}/reject kèm lý do từ chối
+    private async Task RejectSelectedProposalAsync_Ck10()
     {
-        SetOpsStatus_Ck10("TODO [CK10] Bước 4: Chưa nối logic Reject đề xuất dọn Disk.");
-        return Task.CompletedTask;
+        if (_diskActionRunningCk10 || _apiClientCk10 is null || !_canRunOperationsCk10 || _selectedProposalCk10 is null)
+            return;
+
+        if (!string.Equals(_selectedProposalCk10.Status, "PendingApproval", StringComparison.OrdinalIgnoreCase))
+        {
+            SetOpsStatus_Ck10("Chỉ có thể từ chối đề xuất đang ở trạng thái PendingApproval.");
+            return;
+        }
+
+        var confirm = MessageBox.Show(
+            this,
+            $"Xác nhận TỪ CHỐI đề xuất {_selectedProposalCk10.ProposalId:N} của Agent {_selectedProposalCk10.AgentId}?",
+            "Reject Disk Cleanup Proposal",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question);
+
+        if (confirm != DialogResult.Yes)
+            return;
+
+        _diskActionRunningCk10 = true;
+        btnRejectProposalCk10.Loading = true;
+        SetDiskButtonsBusy_Ck10(true);
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var res = await _apiClientCk10.RejectDiskCleanupProposalAsync(
+                _selectedProposalCk10.ProposalId,
+                txtRejectReasonCk10.Text,
+                cts.Token);
+
+            if (IsDisposed)
+                return;
+
+            if (!res.IsSuccess || res.Data is null)
+            {
+                SetOpsStatus_Ck10(res.ErrorMessage ?? "Không thể từ chối đề xuất.", true);
+                if (res.IsConflict)
+                    await LoadDiskProposalsAsync_Ck10();
+                return;
+            }
+
+            txtRejectReasonCk10.Text = string.Empty;
+            _selectedProposalCk10 = res.Data;
+            await LoadDiskProposalsAsync_Ck10();
+            SetOpsStatus_Ck10($"Đã từ chối đề xuất {res.Data.ProposalId:N}.");
+        }
+        catch (OperationCanceledException)
+        {
+            if (!IsDisposed) SetOpsStatus_Ck10("Yêu cầu Reject bị quá thời gian chờ.", true);
+        }
+        finally
+        {
+            _diskActionRunningCk10 = false;
+            if (!IsDisposed)
+            {
+                btnRejectProposalCk10.Loading = false;
+                SetDiskButtonsBusy_Ck10(false);
+            }
+        }
+    }
+
+    // [CK10] Khóa tạm các nút HITL trong lúc đang thực thi Dry-run / Approve / Reject
+    private void SetDiskButtonsBusy_Ck10(bool busy)
+    {
+        if (busy)
+        {
+            btnNewDryRunScanCk10.Enabled = false;
+            btnApproveProposalCk10.Enabled = false;
+            btnRejectProposalCk10.Enabled = false;
+        }
+        else
+        {
+            UpdateActionButtonsState_Ck10();
+        }
     }
 }
 // === [CK10] END ===
