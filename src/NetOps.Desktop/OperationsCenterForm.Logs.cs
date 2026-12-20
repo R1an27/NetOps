@@ -89,8 +89,8 @@ public partial class OperationsCenterForm
             BackColor = Color.Transparent
         };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(36F)));  // Banner chính sách quyền
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(66F)));  // 5 thẻ KPI
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(88F)));  // Bộ lọc 2 hàng
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(74F)));  // 5 thẻ KPI
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(98F)));  // Bộ lọc 2 hàng
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 54F));       // Bảng log đa máy
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 46F));       // Chi tiết + IP SSH Brute-force
 
@@ -389,7 +389,7 @@ public partial class OperationsCenterForm
             Name = "tblLogEntriesCk10P2",
             Dock = DockStyle.Fill,
             Margin = new Padding(0),
-            EmptyText = "Chưa có dữ liệu log. Hoàn thành Bước 5-6 để tải từ GET /api/logs."
+            EmptyText = "Đang tải dữ liệu log từ Server..."
         };
 
         entriesCardLayout.Controls.Add(entriesToolbar, 0, 0);
@@ -735,8 +735,12 @@ public partial class OperationsCenterForm
             _suppressLogFilterReloadCk10P2 = true;
             try
             {
+                txtLogAgentFilterCk10P2.Text = suspect.AgentId;
                 txtLogSourceIpFilterCk10P2.Text = suspect.SourceIp;
-                selLogSshFilterCk10P2.SelectedIndex = 1;
+                txtLogSourceFilterCk10P2.Text = string.Empty;
+                txtLogSearchFilterCk10P2.Text = string.Empty;
+                selLogLevelFilterCk10P2.SelectedIndex = 0; // All
+                selLogSshFilterCk10P2.SelectedIndex = 1;   // Chỉ SSH Fail
             }
             finally
             {
@@ -915,8 +919,9 @@ public partial class OperationsCenterForm
             };
             var (windowMinutes, fromUtc) = ResolveLogTimeRange_Ck10P2(selLogTimeRangeCk10P2.SelectedIndex);
             var threshold = ResolveLogThreshold_Ck10P2(selLogSshThresholdCk10P2.SelectedIndex);
+            var windowLabel = FormatLogWindowLabel_Ck10P2(windowMinutes);
 
-            badgeSshSuspectsWindowCk10P2.Text = $"Cửa sổ: {windowMinutes}p · ≥ {threshold} lần";
+            badgeSshSuspectsWindowCk10P2.Text = $"Cửa sổ: {windowLabel} · ≥ {threshold} lần";
 
             var logsTask = _apiClientCk10.GetAgentLogsAsync(
                 agentFilter, levelFilter, sourceFilter, sourceIpFilter, sshFilter, searchFilter,
@@ -994,7 +999,7 @@ public partial class OperationsCenterForm
             }
 
             if (logsRes.IsSuccess)
-                SetOpsStatus_Ck10($"Đã tải {_logEntriesCk10P2.Count} log (trang {_logsCurrentPageCk10P2}/{_logsTotalPagesCk10P2}) và {_sshSuspectsCk10P2.Count} IP SSH (cửa sổ {windowMinutes}p).");
+                SetOpsStatus_Ck10($"Đã tải {_logEntriesCk10P2.Count} log (trang {_logsCurrentPageCk10P2}/{_logsTotalPagesCk10P2}) và {_sshSuspectsCk10P2.Count} IP SSH (cửa sổ {windowLabel}).");
         }
         catch (OperationCanceledException)
         {
@@ -1041,5 +1046,10 @@ public partial class OperationsCenterForm
         3 => 20,
         _ => 5
     };
+
+    private static string FormatLogWindowLabel_Ck10P2(int windowMinutes) =>
+        windowMinutes >= 60 && windowMinutes % 60 == 0
+            ? $"{windowMinutes / 60} giờ"
+            : $"{windowMinutes}p";
 }
 // === [CK10 - LOGS UI] END ===

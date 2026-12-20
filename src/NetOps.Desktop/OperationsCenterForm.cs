@@ -1,6 +1,6 @@
     // === [CK10] START ===
 // File: OperationsCenterForm.cs
-// Vai trò: Trung tâm điều khiển Cảnh báo (CK06), Duyệt dọn Disk HITL (CK08/CK07) và khung Placeholder Logs (CK09 - Đợt 2).
+// Vai trò: Trung tâm điều khiển Cảnh báo (CK06), Duyệt dọn Disk HITL (CK08/CK07) và Logs & SSH (CK09).
 // Lưu ý: File này đã dựng sẵn toàn bộ giao diện (UI) bằng AntdUI đồng bộ DPI + các hàm stub đánh dấu "// TODO [CK10]"
 //        để bạn tự nối từng bước logic (Phân quyền Role JWT, REST API Client, SignalR realtime, thao tác HITL).
 
@@ -11,7 +11,7 @@ using NetOps.Shared;
 namespace NetOps.Desktop;
 
 /// <summary>
-/// [CK10] 3 phân hệ điều hướng trong Trung tâm điều khiển (Đợt 1 hoàn thiện Alerts & DiskCleanup; Logs chờ Đợt 2 - CK09).
+/// [CK10] 3 phân hệ điều hướng trong Trung tâm điều khiển (Alerts, DiskCleanup & Logs/SSH).
 /// </summary>
 public enum OperationsSectionCk10
 {
@@ -21,7 +21,7 @@ public enum OperationsSectionCk10
 }
 
 /// <summary>
-/// [CK10] Cửa sổ Trung tâm điều khiển Cảnh báo, Duyệt dọn Disk & Placeholder Logs.
+/// [CK10] Cửa sổ Trung tâm điều khiển Cảnh báo, Duyệt dọn Disk & Logs/SSH.
 /// </summary>
 public partial class OperationsCenterForm : AntdUI.Window
 {
@@ -51,6 +51,9 @@ public partial class OperationsCenterForm : AntdUI.Window
     private List<DiskCleanupProposalDto> _diskProposalsCk10 = new(); // [CK10]
     private bool _acknowledgingAlertCk10; // [CK10]
     private bool _diskActionRunningCk10; // [CK10]
+    private int? _totalFiringAlertsCk10; // [CK10]
+    private int? _totalAckAlertsCk10; // [CK10]
+    private bool _suppressDiskFilterReloadCk10; // [CK10]
 
     // [CK10] Header & khung điều hướng chính (Sidebar trái + Nội dung phải + Footer)
     private AntdUI.PageHeader titleBarCk10 = null!; // [CK10]
@@ -120,12 +123,8 @@ public partial class OperationsCenterForm : AntdUI.Window
     private AntdUI.Button btnApproveProposalCk10 = null!; // [CK10]
     private AntdUI.Button btnRejectProposalCk10 = null!; // [CK10]
 
-    // [CK10] Màn hình 3: Placeholder Logs tối giản (chờ tích hợp backend CK09 ở Đợt 2)
+    // [CK10] Màn hình 3: Logs tập trung & SSH Brute-force (CK09 - dựng trong OperationsCenterForm.Logs.cs)
     private Panel pnlLogsSectionCk10 = null!; // [CK10]
-    private AntdUI.Panel pnlLogsPlaceholderCardCk10 = null!; // [CK10]
-    private AntdUI.Badge badgeLogsStatusCk10 = null!; // [CK10]
-    private AntdUI.Label lblLogsPlaceholderTitleCk10 = null!; // [CK10]
-    private AntdUI.Label lblLogsPlaceholderDescCk10 = null!; // [CK10]
 
     // [CK10] Thanh trạng thái & nút đóng cửa sổ
     private TableLayoutPanel pnlOpsFooterCk10 = null!; // [CK10]
@@ -392,7 +391,7 @@ public partial class OperationsCenterForm : AntdUI.Window
         lblSidebarRoleDescCk10 = new AntdUI.Label
         {
             Name = "lblSidebarRoleDescCk10",
-            Text = "Hoàn thành Bước 1 để đọc role từ JWT Access Token.",
+            Text = "Đang kiểm tra phân quyền tài khoản...",
             Dock = DockStyle.Fill,
             Margin = new Padding(0, S(2), 0, 0),
             Font = new Font("Segoe UI", 8F),
@@ -454,7 +453,7 @@ public partial class OperationsCenterForm : AntdUI.Window
             BackColor = Color.Transparent
         };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(38F)));  // Banner realtime & quyền
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(68F)));  // 3 thẻ KPI
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(74F)));  // 3 thẻ KPI
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(52F)));  // Thanh bộ lọc
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 58F));       // Bảng sự kiện cảnh báo
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 42F));       // Chi tiết sự kiện + Bảng rules Prometheus
@@ -1294,102 +1293,6 @@ public partial class OperationsCenterForm : AntdUI.Window
         return section;
     }
 
-    // [CK10] Màn hình 3: Placeholder tối giản cho Logs (Đợt 2 - chờ backend CK09)
-    private Panel BuildLogsPlaceholderSection_Ck10()
-    {
-        var section = new Panel
-        {
-            Name = "pnlLogsSectionCk10",
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0),
-            BackColor = Color.Transparent,
-            Visible = false
-        };
-
-        var centerGrid = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 3,
-            RowCount = 3,
-            Margin = new Padding(0),
-            BackColor = Color.Transparent
-        };
-        centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18F));
-        centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 64F));
-        centerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18F));
-        centerGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 26F));
-        centerGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(210F)));
-        centerGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 74F));
-
-        pnlLogsPlaceholderCardCk10 = new AntdUI.Panel
-        {
-            Name = "pnlLogsPlaceholderCardCk10",
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0),
-            Padding = new Padding(S(24), S(20), S(24), S(20)),
-            Back = Color.White,
-            Radius = 12,
-            BorderWidth = 1F,
-            BorderColor = Color.FromArgb(220, 228, 238)
-        };
-
-        var cardLayout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 3,
-            Margin = new Padding(0),
-            BackColor = Color.White
-        };
-        cardLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(28F)));
-        cardLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(38F)));
-        cardLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-        badgeLogsStatusCk10 = new AntdUI.Badge
-        {
-            Name = "badgeLogsStatusCk10",
-            Text = "Đợt 2 · Chờ backend CK09",
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0),
-            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
-            ForeColor = Color.FromArgb(37, 99, 235),
-            State = AntdUI.TState.Processing,
-            Gap = 6,
-            DotRatio = 0.25F
-        };
-
-        lblLogsPlaceholderTitleCk10 = new AntdUI.Label
-        {
-            Name = "lblLogsPlaceholderTitleCk10",
-            Text = "Trung tâm Logs hệ thống",
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0),
-            Font = new Font("Segoe UI", 16F, FontStyle.Bold),
-            ForeColor = Color.FromArgb(21, 35, 57),
-            TextMultiLine = false
-        };
-
-        lblLogsPlaceholderDescCk10 = new AntdUI.Label
-        {
-            Name = "lblLogsPlaceholderDescCk10",
-            Text = "Đang chờ tích hợp backend Logs (CK09).\n\nKhung điều hướng 3 mục, phân quyền theo Role và vòng đời cửa sổ đã sẵn sàng để Đợt 2 chỉ cần gắn LogsApiClient và nạp giao diện vào pnlLogsSectionCk10 mà không cần sửa lại bố cục.",
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0, S(4), 0, 0),
-            Font = new Font("Segoe UI", 9.5F),
-            ForeColor = Color.FromArgb(95, 112, 135),
-            TextMultiLine = true
-        };
-
-        cardLayout.Controls.Add(badgeLogsStatusCk10, 0, 0);
-        cardLayout.Controls.Add(lblLogsPlaceholderTitleCk10, 0, 1);
-        cardLayout.Controls.Add(lblLogsPlaceholderDescCk10, 0, 2);
-        pnlLogsPlaceholderCardCk10.Controls.Add(cardLayout);
-
-        centerGrid.Controls.Add(pnlLogsPlaceholderCardCk10, 1, 1);
-        section.Controls.Add(centerGrid);
-        return section;
-    }
-
     // [CK10] Thanh trạng thái đáy cửa sổ và nút Đóng
     private Control BuildFooterBar_Ck10()
     {
@@ -1409,7 +1312,7 @@ public partial class OperationsCenterForm : AntdUI.Window
         lblOpsStatusCk10 = new AntdUI.Label
         {
             Name = "lblOpsStatusCk10",
-            Text = "Sẵn sàng. Hoàn thành Bước 1-4 trong hướng dẫn CK10 để kích hoạt logic.",
+            Text = "Đang khởi tạo Trung tâm điều khiển...",
             Dock = DockStyle.Fill,
             Margin = new Padding(0),
             Font = new Font("Segoe UI", 9F),
@@ -1702,8 +1605,17 @@ public partial class OperationsCenterForm : AntdUI.Window
         };
         btnAcknowledgeAlertCk10.Click += async (_, _) => await AcknowledgeSelectedAlertAsync_Ck10();
 
-        btnRefreshProposalsCk10.Click += async (_, _) => await LoadDiskProposalsAsync_Ck10();
-        selDiskStatusFilterCk10.SelectedValueChanged += async (_, _) => await LoadDiskProposalsAsync_Ck10();
+        btnRefreshProposalsCk10.Click += async (_, _) =>
+        {
+            await RefreshKnownAgentsForDryRunAsync_Ck10();
+            await LoadDiskProposalsAsync_Ck10();
+        };
+        selDiskStatusFilterCk10.SelectedValueChanged += async (_, _) =>
+        {
+            if (_suppressDiskFilterReloadCk10)
+                return;
+            await LoadDiskProposalsAsync_Ck10();
+        };
         txtDiskAgentFilterCk10.KeyDown += async (_, e) =>
         {
             if (e.KeyCode == Keys.Enter)
@@ -1766,18 +1678,57 @@ public partial class OperationsCenterForm : AntdUI.Window
         button.BackHover = selected ? Color.FromArgb(220, 233, 255) : Color.FromArgb(246, 248, 252);
     }
 
-    // [CK10] Đổ danh sách Agent đã biết từ Form1 vào dropdown quét Dry-run mới
-    private void PopulateKnownAgentsForDryRun_Ck10()
+    // [CK10] Đổ danh sách Agent vào dropdown quét Dry-run (ưu tiên Online lên đầu, giữ lựa chọn hiện tại nếu còn)
+    private void PopulateKnownAgentsForDryRun_Ck10(IReadOnlyList<AgentSummary>? source = null)
     {
+        var previousAgentId = ResolveSelectedDryRunAgentId_Ck10();
         selDryRunAgentCk10.Items.Clear();
-        var agents = _getKnownAgentsCk10?.Invoke() ?? [];
-        foreach (var agent in agents)
-            selDryRunAgentCk10.Items.Add($"{agent.AgentId} ({agent.Hostname})");
 
-        if (selDryRunAgentCk10.Items.Count > 0)
-            selDryRunAgentCk10.SelectedIndex = 0;
-        else
+        var agents = (source ?? _getKnownAgentsCk10?.Invoke() ?? [])
+            .OrderByDescending(a => a.IsOnline)
+            .ThenBy(a => a.AgentId, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        foreach (var agent in agents)
+        {
+            var label = agent.IsOnline
+                ? $"{agent.AgentId} ({agent.Hostname})"
+                : $"{agent.AgentId} ({agent.Hostname}) [Offline]";
+            selDryRunAgentCk10.Items.Add(label);
+        }
+
+        if (agents.Count == 0)
+        {
             selDryRunAgentCk10.Text = "Chưa có Agent online";
+            return;
+        }
+
+        var preservedIndex = previousAgentId is null
+            ? -1
+            : agents.FindIndex(a => string.Equals(a.AgentId, previousAgentId, StringComparison.OrdinalIgnoreCase));
+        selDryRunAgentCk10.SelectedIndex = preservedIndex >= 0 ? preservedIndex : 0;
+    }
+
+    // [CK10] Gọi lại GetAgents qua SignalR để đồng bộ Agent mới online/offline cho Tab 2
+    private async Task RefreshKnownAgentsForDryRunAsync_Ck10(CancellationToken ct = default)
+    {
+        IReadOnlyList<AgentSummary>? latest = null;
+        if (_hubConnectionCk10 is { State: HubConnectionState.Connected })
+        {
+            try
+            {
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
+                latest = await _hubConnectionCk10.InvokeAsync<List<AgentSummary>>("GetAgents", timeoutCts.Token);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Fallback sang danh sách cache từ Form1 nếu không gọi được GetAgents
+            }
+        }
+
+        if (!IsDisposed)
+            PopulateKnownAgentsForDryRun_Ck10(latest);
     }
 
     // [CK10] Lấy AgentId sạch từ chuỗi đang chọn trong selDryRunAgentCk10
@@ -1947,9 +1898,9 @@ public partial class OperationsCenterForm : AntdUI.Window
                     : AntdUI.TState.Default;
 
         lblSidebarRoleDescCk10.Text = perm.CanRunCommands
-            ? "Toàn quyền Cảnh báo (Ack) & Duyệt dọn Disk HITL."
+            ? "Toàn quyền Cảnh báo (Ack), Duyệt dọn Disk HITL & Logs/SSH."
             : perm.CanReadMetrics
-                ? "Chế độ Read-only (Viewer): Chỉ xem Cảnh báo & Rules; khóa nút tác động."
+                ? "Chế độ Read-only (Viewer): Xem Cảnh báo, Rules & Logs/SSH; khóa nút tác động."
                 : "Tài khoản chưa có Role NetOps hợp lệ.";
 
         // Ẩn rõ ràng các nút tác động đối với NetOpsViewer (hoặc tài khoản chưa đủ quyền RunCommands)
@@ -2004,26 +1955,34 @@ public partial class OperationsCenterForm : AntdUI.Window
         _apiClientCk10?.Dispose();
         _apiClientCk10 = null;
     }
-    // [CK10] Bước 3 & Bước 4: Tự tải dữ liệu khi người dùng chuyển sang mục Alerts hoặc DiskCleanup
+    // [CK10] Bước 3 & Bước 4: Tự tải dữ liệu khi người dùng chuyển sang mục Alerts, DiskCleanup hoặc Logs
     private async void OnSectionActivated_Ck10(OperationsSectionCk10 section)
     {
-        if (section == OperationsSectionCk10.Alerts)
+        try
         {
-            await LoadAlertsDataAsync_Ck10(_alertsCurrentPageCk10);
+            if (section == OperationsSectionCk10.Alerts)
+            {
+                await LoadAlertsDataAsync_Ck10(_alertsCurrentPageCk10);
+            }
+            else if (section == OperationsSectionCk10.DiskCleanup)
+            {
+                await RefreshKnownAgentsForDryRunAsync_Ck10();
+                await LoadDiskProposalsAsync_Ck10();
+            }
+            else
+            {
+                await LoadLogsDataAsync_Ck10P2(_logsCurrentPageCk10P2); // [CK10]
+            }
         }
-        else if (section == OperationsSectionCk10.DiskCleanup)
+        catch (Exception ex)
         {
-            PopulateKnownAgentsForDryRun_Ck10();
-            await LoadDiskProposalsAsync_Ck10();
-        }
-        else
-        {
-            await LoadLogsDataAsync_Ck10P2(_logsCurrentPageCk10P2); // [CK10]
+            if (!IsDisposed)
+                SetOpsStatus_Ck10($"Lỗi tải dữ liệu mục {section}: {ex.Message}", true);
         }
     }
 
-    // [CK10] Bước 3: Tải song song danh sách sự kiện (lọc + phân trang) và danh sách Alert Rules (chỉ đọc)
-    private async Task LoadAlertsDataAsync_Ck10(int page = 1)
+    // [CK10] Bước 3: Tải song song sự kiện (lọc + phân trang), Alert Rules và tổng Firing/Acknowledged
+    private async Task LoadAlertsDataAsync_Ck10(int page = 1, bool preserveSelection = false)
     {
         if (_apiClientCk10 is null)
         {
@@ -2052,24 +2011,38 @@ public partial class OperationsCenterForm : AntdUI.Window
             var eventsTask = _apiClientCk10.GetAlertEventsAsync(
                 agentFilter, statusFilter, severityFilter, metricFilter, page, AlertsPageSizeCk10, ct);
             var rulesTask = _apiClientCk10.GetAlertRulesAsync(ct);
+            var firingCountTask = _apiClientCk10.GetAlertEventsAsync(
+                agentFilter, status: "Firing", severity: null, metricType: null, page: 1, pageSize: 1, ct);
+            var ackCountTask = _apiClientCk10.GetAlertEventsAsync(
+                agentFilter, status: "Acknowledged", severity: null, metricType: null, page: 1, pageSize: 1, ct);
 
-            await Task.WhenAll(eventsTask, rulesTask);
+            await Task.WhenAll(eventsTask, rulesTask, firingCountTask, ackCountTask);
             if (IsDisposed || ct.IsCancellationRequested)
                 return;
 
             var eventsRes = await eventsTask;
             var rulesRes = await rulesTask;
+            var firingRes = await firingCountTask;
+            var ackRes = await ackCountTask;
+
+            _totalFiringAlertsCk10 = firingRes.IsSuccess && firingRes.Data is not null
+                ? firingRes.Data.TotalCount
+                : null;
+            _totalAckAlertsCk10 = ackRes.IsSuccess && ackRes.Data is not null
+                ? ackRes.Data.TotalCount
+                : null;
 
             if (eventsRes.IsSuccess && eventsRes.Data is not null)
             {
+                var previousId = preserveSelection ? _selectedAlertCk10?.Id : null;
                 var paged = eventsRes.Data;
                 _alertsCurrentPageCk10 = paged.Page;
                 _alertsTotalPagesCk10 = Math.Max(1, (int)Math.Ceiling(paged.TotalCount / (double)paged.PageSize));
                 _alertEventsCk10 = paged.Items.ToList();
 
+                tblAlertEventsCk10.EmptyText = "Không có sự kiện cảnh báo nào khớp bộ lọc hiện tại.";
                 tblAlertEventsCk10.DataSource = _alertEventsCk10;
-                tblAlertEventsCk10.SelectedIndex = _alertEventsCk10.Count > 0 ? 1 : -1;
-                UpdateAlertDetailView_Ck10(_alertEventsCk10.FirstOrDefault());
+                RestoreAlertSelection_Ck10(previousId);
 
                 lblAlertEventsSummaryCk10.Text = $"Sự kiện cảnh báo ({paged.TotalCount} bản ghi)";
                 lblAlertsPageInfoCk10.Text = $"Trang {_alertsCurrentPageCk10} / {_alertsTotalPagesCk10}";
@@ -2078,7 +2051,14 @@ public partial class OperationsCenterForm : AntdUI.Window
             }
             else
             {
-                lblAlertEventsSummaryCk10.Text = "Không tải được sự kiện cảnh báo";
+                _alertEventsCk10.Clear();
+                tblAlertEventsCk10.EmptyText = eventsRes.ErrorMessage ?? "Không tải được sự kiện cảnh báo.";
+                tblAlertEventsCk10.DataSource = new List<AlertEventDto>();
+                UpdateAlertDetailView_Ck10(null);
+                _alertsCurrentPageCk10 = 1;
+                _alertsTotalPagesCk10 = 1;
+                lblAlertsPageInfoCk10.Text = "Trang 1 / 1";
+                lblAlertEventsSummaryCk10.Text = $"Sự kiện cảnh báo (Lỗi HTTP {eventsRes.StatusCode})";
                 SetOpsStatus_Ck10(eventsRes.ErrorMessage ?? "Lỗi tải danh sách sự kiện cảnh báo.", true);
             }
 
@@ -2110,24 +2090,47 @@ public partial class OperationsCenterForm : AntdUI.Window
         }
     }
 
-    // [CK10] Bước 3: Nhận sự kiện SignalR AlertNotification từ Form1 để cập nhật realtime lên bảng Cảnh báo
+    // [CK10] Khôi phục dòng đang chọn sau khi nạp lại DataSource của tblAlertEventsCk10
+    private void RestoreAlertSelection_Ck10(Guid? preferredId)
+    {
+        var idx = preferredId.HasValue
+            ? _alertEventsCk10.FindIndex(x => x.Id == preferredId.Value)
+            : -1;
+        if (idx < 0 && _alertEventsCk10.Count > 0)
+            idx = 0;
+
+        tblAlertEventsCk10.SelectedIndex = idx >= 0 ? idx + 1 : -1;
+        UpdateAlertDetailView_Ck10(idx >= 0 ? _alertEventsCk10[idx] : null);
+    }
+
+    // [CK10] Bước 3: Nhận sự kiện SignalR AlertNotification từ Form1 để cập nhật realtime đồng bộ bộ lọc & trang
     public void HandleRealtimeAlertNotification_Ck10(AlertNotificationDto notification)
     {
         if (IsDisposed)
             return;
 
         var incoming = notification.Alert;
-        var existingIndex = _alertEventsCk10.FindIndex(x => x.Id == incoming.Id);
-        if (existingIndex >= 0)
-            _alertEventsCk10[existingIndex] = incoming;
-        else
-            _alertEventsCk10.Insert(0, incoming);
 
-        tblAlertEventsCk10.DataSource = _alertEventsCk10.ToList();
-        if (_selectedAlertCk10 is not null && _selectedAlertCk10.Id == incoming.Id)
-            UpdateAlertDetailView_Ck10(incoming);
+        if (_activeSectionCk10 == OperationsSectionCk10.Alerts && _apiClientCk10 is not null)
+        {
+            _ = LoadAlertsDataAsync_Ck10(_alertsCurrentPageCk10, preserveSelection: true);
+        }
+        else if (_apiClientCk10 is null)
+        {
+            var existingIndex = _alertEventsCk10.FindIndex(x => x.Id == incoming.Id);
+            if (existingIndex >= 0)
+                _alertEventsCk10[existingIndex] = incoming;
+            else
+            {
+                _alertEventsCk10.Insert(0, incoming);
+                if (_alertEventsCk10.Count > AlertsPageSizeCk10)
+                    _alertEventsCk10.RemoveRange(AlertsPageSizeCk10, _alertEventsCk10.Count - AlertsPageSizeCk10);
+            }
 
-        UpdateAlertKpis_Ck10();
+            tblAlertEventsCk10.DataSource = _alertEventsCk10.ToList();
+            RestoreAlertSelection_Ck10(_selectedAlertCk10?.Id);
+            UpdateAlertKpis_Ck10();
+        }
 
         badgeAlertsRealtimeCk10.Text = $"Realtime: {notification.EventType} · {incoming.AgentId}";
         badgeAlertsRealtimeCk10.State = string.Equals(notification.EventType, "Resolved", StringComparison.OrdinalIgnoreCase)
@@ -2190,7 +2193,7 @@ public partial class OperationsCenterForm : AntdUI.Window
                 _alertEventsCk10[idx] = updated;
 
             tblAlertEventsCk10.DataSource = _alertEventsCk10.ToList();
-            UpdateAlertDetailView_Ck10(updated);
+            RestoreAlertSelection_Ck10(updated.Id);
             UpdateAlertKpis_Ck10();
             SetOpsStatus_Ck10($"Đã xác nhận tiếp nhận cảnh báo {updated.Id:N} bởi {updated.AcknowledgedBy}.");
         }
@@ -2209,11 +2212,13 @@ public partial class OperationsCenterForm : AntdUI.Window
         }
     }
 
-    // [CK10] Helper cập nhật 3 thẻ KPI trên màn hình Cảnh báo
+    // [CK10] Helper cập nhật 3 thẻ KPI trên màn hình Cảnh báo (ưu tiên TotalCount toàn hệ thống)
     private void UpdateAlertKpis_Ck10()
     {
-        lblKpiFiringCountCk10.Text = _alertEventsCk10.Count(x => string.Equals(x.Status, "Firing", StringComparison.OrdinalIgnoreCase)).ToString();
-        lblKpiAckCountCk10.Text = _alertEventsCk10.Count(x => string.Equals(x.Status, "Acknowledged", StringComparison.OrdinalIgnoreCase)).ToString();
+        lblKpiFiringCountCk10.Text = (_totalFiringAlertsCk10
+            ?? _alertEventsCk10.Count(x => string.Equals(x.Status, "Firing", StringComparison.OrdinalIgnoreCase))).ToString();
+        lblKpiAckCountCk10.Text = (_totalAckAlertsCk10
+            ?? _alertEventsCk10.Count(x => string.Equals(x.Status, "Acknowledged", StringComparison.OrdinalIgnoreCase))).ToString();
         lblKpiRulesCountCk10.Text = _alertRulesCk10.Count.ToString();
     }
 
@@ -2263,6 +2268,11 @@ public partial class OperationsCenterForm : AntdUI.Window
 
             if (!res.IsSuccess || res.Data is null)
             {
+                _diskProposalsCk10.Clear();
+                tblDiskProposalsCk10.EmptyText = res.ErrorMessage ?? "Không tải được danh sách đề xuất dọn Disk.";
+                tblDiskProposalsCk10.DataSource = new List<DiskCleanupProposalDto>();
+                UpdateProposalDetailView_Ck10(null);
+                lblProposalsSummaryCk10.Text = $"Danh sách đề xuất dọn Disk (Lỗi HTTP {res.StatusCode})";
                 SetOpsStatus_Ck10(res.ErrorMessage ?? "Không tải được danh sách đề xuất dọn Disk.", true);
                 return;
             }
@@ -2314,6 +2324,12 @@ public partial class OperationsCenterForm : AntdUI.Window
             return;
         }
 
+        if (selDryRunAgentCk10.Text?.Contains("[Offline]", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            SetOpsStatus_Ck10($"Agent {agentId} hiện đang Offline, không thể quét Dry-run.", true);
+            return;
+        }
+
         _diskActionRunningCk10 = true;
         btnNewDryRunScanCk10.Loading = true;
         SetDiskButtonsBusy_Ck10(true);
@@ -2332,6 +2348,21 @@ public partial class OperationsCenterForm : AntdUI.Window
                 return;
 
             _selectedProposalCk10 = created;
+            _suppressDiskFilterReloadCk10 = true;
+            try
+            {
+                if (selDiskStatusFilterCk10.SelectedIndex != 0 && selDiskStatusFilterCk10.SelectedIndex != 1)
+                    selDiskStatusFilterCk10.SelectedIndex = 0;
+                if (!string.IsNullOrWhiteSpace(txtDiskAgentFilterCk10.Text)
+                    && !string.Equals(txtDiskAgentFilterCk10.Text.Trim(), created.AgentId, StringComparison.OrdinalIgnoreCase))
+                {
+                    txtDiskAgentFilterCk10.Text = string.Empty;
+                }
+            }
+            finally
+            {
+                _suppressDiskFilterReloadCk10 = false;
+            }
             await LoadDiskProposalsAsync_Ck10();
             SetOpsStatus_Ck10(
                 $"Đã tạo đề xuất Dry-run {created.ProposalId:N} cho {created.AgentId} (ước tính giải phóng {MetricsFormatter.FormatBytes(created.EstimatedReclaimBytes)}).");
