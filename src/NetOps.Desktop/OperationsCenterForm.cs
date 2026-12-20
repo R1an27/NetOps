@@ -23,7 +23,7 @@ public enum OperationsSectionCk10
 /// <summary>
 /// [CK10] Cửa sổ Trung tâm điều khiển Cảnh báo, Duyệt dọn Disk & Placeholder Logs.
 /// </summary>
-public class OperationsCenterForm : AntdUI.Window
+public partial class OperationsCenterForm : AntdUI.Window
 {
     // [CK10] Ngữ cảnh được truyền từ Form1 (nullable để có thể mở kiểm tra UI độc lập)
     private readonly HubConnection? _hubConnectionCk10; // [CK10]
@@ -255,7 +255,7 @@ public class OperationsCenterForm : AntdUI.Window
 
         pnlAlertsSectionCk10 = BuildAlertsSection_Ck10();
         pnlDiskSectionCk10 = BuildDiskSection_Ck10();
-        pnlLogsSectionCk10 = BuildLogsPlaceholderSection_Ck10();
+        pnlLogsSectionCk10 = BuildLogsSection_Ck10P2(); // [CK10-P2]
 
         pnlSectionHostCk10.Controls.Add(pnlLogsSectionCk10);
         pnlSectionHostCk10.Controls.Add(pnlDiskSectionCk10);
@@ -316,7 +316,7 @@ public class OperationsCenterForm : AntdUI.Window
 
         btnNavAlertsCk10 = CreateNavButton_Ck10("btnNavAlertsCk10", "1. Cảnh báo (Alerts)");
         btnNavDiskCleanupCk10 = CreateNavButton_Ck10("btnNavDiskCleanupCk10", "2. Duyệt dọn Disk");
-        btnNavLogsCk10 = CreateNavButton_Ck10("btnNavLogsCk10", "3. Logs (Đợt 2)");
+        btnNavLogsCk10 = CreateNavButton_Ck10("btnNavLogsCk10", "3. Logs & SSH"); // [CK10-P2]
 
         badgeNavAlertDotCk10 = new AntdUI.Badge
         {
