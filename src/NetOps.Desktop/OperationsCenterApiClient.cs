@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using NetOps.Shared;
+using System.Globalization; // [CK10]
 
 namespace NetOps.Desktop;
 
@@ -106,6 +107,95 @@ public sealed class OperationsCenterApiClient : IDisposable
             $"/api/disk-cleanup/proposals/{proposalId}/reject",
             payload,
             ct);
+    }
+
+    // 7. CK09: Tra cứu & lọc logs tập trung đa máy có phân trang (Policy ReadMetrics)
+    public Task<OperationsApiResult<PagedResultDto<AgentLogEntryDto>>> GetAgentLogsAsync(
+        string? agentId = null,
+        string? level = null,
+        string? source = null,
+        string? sourceIp = null,
+        bool? isSshAuthFailure = null,
+        string? search = null,
+        DateTime? fromUtc = null,
+        DateTime? toUtc = null,
+        int page = 1,
+        int pageSize = 50,
+        CancellationToken ct = default)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
+
+        var query = new List<string>
+        {
+            $"page={page}",
+            $"pageSize={pageSize}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(agentId))
+            query.Add($"agentId={Uri.EscapeDataString(agentId.Trim())}");
+        if (!string.IsNullOrWhiteSpace(level))
+            query.Add($"level={Uri.EscapeDataString(level.Trim())}");
+        if (!string.IsNullOrWhiteSpace(source))
+            query.Add($"source={Uri.EscapeDataString(source.Trim())}");
+        if (!string.IsNullOrWhiteSpace(sourceIp))
+            query.Add($"sourceIp={Uri.EscapeDataString(sourceIp.Trim())}");
+        // Chỉ gửi bool?/DateTime? khi có giá trị để tránh ASP.NET Core Minimal API trả 400.
+        if (isSshAuthFailure.HasValue)
+            query.Add($"isSshAuthFailure={(isSshAuthFailure.Value ? "true" : "false")}");
+        if (!string.IsNullOrWhiteSpace(search))
+            query.Add($"search={Uri.EscapeDataString(search.Trim())}");
+        if (fromUtc.HasValue)
+            query.Add($"fromUtc={Uri.EscapeDataString(fromUtc.Value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture))}");
+        if (toUtc.HasValue)
+            query.Add($"toUtc={Uri.EscapeDataString(toUtc.Value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture))}");
+
+        var url = "/api/logs?" + string.Join("&", query);
+        return SendAsync<PagedResultDto<AgentLogEntryDto>>(HttpMethod.Get, url, body: null, ct);
+    }
+
+    // 8. CK09: Lấy danh sách IP nghi vấn / bị đánh dấu SSH Brute-force (Policy ReadMetrics)
+    public Task<OperationsApiResult<List<SshBruteForceSuspectDto>>> GetSshBruteForceSuspectsAsync(
+        string? agentId = null,
+        int windowMinutes = 60,
+        int threshold = 5,
+        CancellationToken ct = default)
+    {
+        windowMinutes = Math.Clamp(windowMinutes, 1, 24 * 60);
+        threshold = Math.Clamp(threshold, 1, 100);
+
+        var query = new List<string>
+        {
+            $"windowMinutes={windowMinutes}",
+            $"threshold={threshold}"
+        };
+        if (!string.IsNullOrWhiteSpace(agentId))
+            query.Add($"agentId={Uri.EscapeDataString(agentId.Trim())}");
+
+        var url = "/api/logs/ssh-suspects?" + string.Join("&", query);
+        return SendAsync<List<SshBruteForceSuspectDto>>(HttpMethod.Get, url, body: null, ct);
+    }
+
+    // 9. CK09: Thống kê nhanh 5 thẻ KPI Logs & số IP bị đánh dấu (Policy ReadMetrics)
+    public Task<OperationsApiResult<LogSummaryDto>> GetLogSummaryAsync(
+        string? agentId = null,
+        int windowMinutes = 60,
+        int threshold = 5,
+        CancellationToken ct = default)
+    {
+        windowMinutes = Math.Clamp(windowMinutes, 1, 24 * 60);
+        threshold = Math.Clamp(threshold, 1, 100);
+
+        var query = new List<string>
+        {
+            $"windowMinutes={windowMinutes}",
+            $"threshold={threshold}"
+        };
+        if (!string.IsNullOrWhiteSpace(agentId))
+            query.Add($"agentId={Uri.EscapeDataString(agentId.Trim())}");
+
+        var url = "/api/logs/summary?" + string.Join("&", query);
+        return SendAsync<LogSummaryDto>(HttpMethod.Get, url, body: null, ct);
     }
 
     private async Task<OperationsApiResult<TResponse>> SendAsync<TResponse>(
