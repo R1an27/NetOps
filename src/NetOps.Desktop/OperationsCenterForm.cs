@@ -54,6 +54,9 @@ public partial class OperationsCenterForm : AntdUI.Window
     private int? _totalFiringAlertsCk10; // [CK10]
     private int? _totalAckAlertsCk10; // [CK10]
     private bool _suppressDiskFilterReloadCk10; // [CK10]
+    private List<AgentSummary> _dryRunAgentsCk10 = new(); // [CK10]
+    private readonly Dictionary<Guid, string> _proposalSummaryCacheCk10 = new(); // [CK10]
+    private readonly Dictionary<Guid, HashSet<string>> _proposalApprovedTargetsCacheCk10 = new(); // [CK10]
 
     // [CK10] Header & khung điều hướng chính (Sidebar trái + Nội dung phải + Footer)
     private AntdUI.PageHeader titleBarCk10 = null!; // [CK10]
@@ -101,6 +104,7 @@ public partial class OperationsCenterForm : AntdUI.Window
 
     // [CK10] Màn hình 2: Duyệt lịch dọn Disk (Disk Cleanup HITL - nối CK08 & CK07)
     private Panel pnlDiskSectionCk10 = null!; // [CK10]
+    private TableLayoutPanel pnlDiskLayoutCk10 = null!; // [CK10]
     private AntdUI.Panel pnlDiskBannerCk10 = null!; // [CK10]
     private AntdUI.Label lblDiskPermissionBannerCk10 = null!; // [CK10]
     private AntdUI.Panel pnlDiskFilterCk10 = null!; // [CK10]
@@ -108,6 +112,7 @@ public partial class OperationsCenterForm : AntdUI.Window
     private AntdUI.Select selDiskStatusFilterCk10 = null!; // [CK10]
     private AntdUI.Button btnRefreshProposalsCk10 = null!; // [CK10]
     private AntdUI.Select selDryRunAgentCk10 = null!; // [CK10]
+    private AntdUI.Badge badgeDryRunAgentStatusCk10 = null!; // [CK10]
     private AntdUI.Button btnNewDryRunScanCk10 = null!; // [CK10]
     private AntdUI.Panel pnlProposalsCardCk10 = null!; // [CK10]
     private AntdUI.Label lblProposalsSummaryCk10 = null!; // [CK10]
@@ -325,7 +330,7 @@ public partial class OperationsCenterForm : AntdUI.Window
 
         btnNavAlertsCk10 = CreateNavButton_Ck10("btnNavAlertsCk10", "1. Cảnh báo (Alerts)");
         btnNavDiskCleanupCk10 = CreateNavButton_Ck10("btnNavDiskCleanupCk10", "2. Duyệt dọn Disk");
-        btnNavLogsCk10 = CreateNavButton_Ck10("btnNavLogsCk10", "3. Logs & SSH"); // [CK10-P2]
+        btnNavLogsCk10 = CreateNavButton_Ck10("btnNavLogsCk10", "3. Logs && SSH"); // [CK10-P2]
 
         badgeNavAlertDotCk10 = new AntdUI.Badge
         {
@@ -611,7 +616,7 @@ public partial class OperationsCenterForm : AntdUI.Window
         };
         selAlertMetricFilterCk10.Items.AddRange(new object[]
         {
-            "All", "cpu_percent", "memory_percent", "disk_free_gb", "agent_offline"
+            "All", "cpu_percent", "memory_percent", "disk_free_gb", "agent_offline", "ssh_bruteforce"
         });
         selAlertMetricFilterCk10.SelectedIndex = 0;
 
@@ -887,6 +892,7 @@ public partial class OperationsCenterForm : AntdUI.Window
             Margin = new Padding(0),
             BackColor = Color.Transparent
         };
+        pnlDiskLayoutCk10 = layout;
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(40F)));  // Banner quyền & giới hạn DTO
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, SF(52F)));  // Thanh lọc & quét Dry-run mới
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 48F));       // Bảng danh sách đề xuất
@@ -932,16 +938,17 @@ public partial class OperationsCenterForm : AntdUI.Window
         var filterLayout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 5,
+            ColumnCount = 6,
             RowCount = 1,
             Margin = new Padding(0),
             BackColor = Color.White
         };
-        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52F));
-        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(164F)));
-        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(96F)));
-        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48F));
-        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(148F)));
+        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44F));
+        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(154F)));
+        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(88F)));
+        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56F));
+        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(74F)));
+        filterLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, SF(144F)));
         filterLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
         txtDiskAgentFilterCk10 = new AntdUI.Input
@@ -996,6 +1003,19 @@ public partial class OperationsCenterForm : AntdUI.Window
             Text = "Chọn Agent để quét Dry-run..."
         };
 
+        badgeDryRunAgentStatusCk10 = new AntdUI.Badge
+        {
+            Name = "badgeDryRunAgentStatusCk10",
+            Text = "—",
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, S(6), 0),
+            Font = new Font("Segoe UI", 8.25F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(148, 163, 184),
+            State = AntdUI.TState.Default,
+            Gap = 5,
+            DotRatio = 0.28F
+        };
+
         btnNewDryRunScanCk10 = new AntdUI.Button
         {
             Name = "btnNewDryRunScanCk10",
@@ -1017,7 +1037,8 @@ public partial class OperationsCenterForm : AntdUI.Window
         filterLayout.Controls.Add(selDiskStatusFilterCk10, 1, 0);
         filterLayout.Controls.Add(btnRefreshProposalsCk10, 2, 0);
         filterLayout.Controls.Add(selDryRunAgentCk10, 3, 0);
-        filterLayout.Controls.Add(btnNewDryRunScanCk10, 4, 0);
+        filterLayout.Controls.Add(badgeDryRunAgentStatusCk10, 4, 0);
+        filterLayout.Controls.Add(btnNewDryRunScanCk10, 5, 0);
         pnlDiskFilterCk10.Controls.Add(filterLayout);
 
         // 3. Card bảng danh sách đề xuất dọn Disk
@@ -1169,6 +1190,7 @@ public partial class OperationsCenterForm : AntdUI.Window
             Dock = DockStyle.Fill,
             Margin = new Padding(0, S(4), 0, 0),
             CheckOnClick = true,
+            HorizontalScrollbar = true,
             Font = new Font("Consolas", 9F),
             BackColor = Color.FromArgb(248, 250, 253),
             ForeColor = Color.FromArgb(21, 35, 57),
@@ -1243,7 +1265,7 @@ public partial class OperationsCenterForm : AntdUI.Window
         btnApproveProposalCk10 = new AntdUI.Button
         {
             Name = "btnApproveProposalCk10",
-            Text = "Duyệt & Dọn ngay",
+            Text = "Duyệt && Dọn ngay",
             Dock = DockStyle.Fill,
             Margin = new Padding(0, 0, S(8), 0),
             Radius = 7,
@@ -1464,12 +1486,12 @@ public partial class OperationsCenterForm : AntdUI.Window
         tblAlertRulesCk10.AutoSizeColumnsMode = AntdUI.ColumnsMode.Auto;
         tblAlertRulesCk10.Columns.Add(new AntdUI.Column(nameof(AlertRuleInfoDto.Name), "TÊN RULE")
         {
-            Width = "22%",
+            Width = "19%",
             Ellipsis = true
         });
         tblAlertRulesCk10.Columns.Add(new AntdUI.Column(nameof(AlertRuleInfoDto.MetricType), "METRIC")
         {
-            Width = "16%",
+            Width = "20%",
             Ellipsis = true
         });
         tblAlertRulesCk10.Columns.Add(new AntdUI.Column(nameof(AlertRuleInfoDto.Severity), "MỨC ĐỘ")
@@ -1488,7 +1510,7 @@ public partial class OperationsCenterForm : AntdUI.Window
         });
         tblAlertRulesCk10.Columns.Add(new AntdUI.Column(nameof(AlertRuleInfoDto.State), "TRẠNG THÁI")
         {
-            Width = "13%",
+            Width = "16%",
             Render = (value, _, _) =>
             {
                 var st = value?.ToString() ?? "inactive";
@@ -1502,7 +1524,7 @@ public partial class OperationsCenterForm : AntdUI.Window
         });
         tblAlertRulesCk10.Columns.Add(new AntdUI.Column(nameof(AlertRuleInfoDto.Query), "PROMQL")
         {
-            Width = "25%",
+            Width = "21%",
             Ellipsis = true
         });
 
@@ -1624,6 +1646,7 @@ public partial class OperationsCenterForm : AntdUI.Window
                 await LoadDiskProposalsAsync_Ck10();
             }
         };
+        selDryRunAgentCk10.SelectedValueChanged += (_, _) => UpdateSelectedDryRunAgentUi_Ck10();
         btnNewDryRunScanCk10.Click += async (_, _) => await TriggerNewDryRunScanAsync_Ck10();
         btnApproveProposalCk10.Click += async (_, _) => await ApproveSelectedProposalAsync_Ck10();
         btnRejectProposalCk10.Click += async (_, _) => await RejectSelectedProposalAsync_Ck10();
@@ -1678,7 +1701,7 @@ public partial class OperationsCenterForm : AntdUI.Window
         button.BackHover = selected ? Color.FromArgb(220, 233, 255) : Color.FromArgb(246, 248, 252);
     }
 
-    // [CK10] Đổ danh sách Agent vào dropdown quét Dry-run (ưu tiên Online lên đầu, giữ lựa chọn hiện tại nếu còn)
+    // [CK10] Đổ danh sách Agent vào dropdown quét Dry-run (đặt trạng thái lên đầu chuỗi để không bị che)
     private void PopulateKnownAgentsForDryRun_Ck10(IReadOnlyList<AgentSummary>? source = null)
     {
         var previousAgentId = ResolveSelectedDryRunAgentId_Ck10();
@@ -1688,18 +1711,21 @@ public partial class OperationsCenterForm : AntdUI.Window
             .OrderByDescending(a => a.IsOnline)
             .ThenBy(a => a.AgentId, StringComparer.OrdinalIgnoreCase)
             .ToList();
+        _dryRunAgentsCk10 = agents;
 
         foreach (var agent in agents)
         {
             var label = agent.IsOnline
-                ? $"{agent.AgentId} ({agent.Hostname})"
-                : $"{agent.AgentId} ({agent.Hostname}) [Offline]";
+                ? $"● Online · {agent.AgentId} ({agent.Hostname})"
+                : $"○ Offline · {agent.AgentId} ({agent.Hostname})";
             selDryRunAgentCk10.Items.Add(label);
         }
 
         if (agents.Count == 0)
         {
+            selDryRunAgentCk10.SelectedIndex = -1;
             selDryRunAgentCk10.Text = "Chưa có Agent online";
+            UpdateSelectedDryRunAgentUi_Ck10();
             return;
         }
 
@@ -1707,6 +1733,7 @@ public partial class OperationsCenterForm : AntdUI.Window
             ? -1
             : agents.FindIndex(a => string.Equals(a.AgentId, previousAgentId, StringComparison.OrdinalIgnoreCase));
         selDryRunAgentCk10.SelectedIndex = preservedIndex >= 0 ? preservedIndex : 0;
+        UpdateSelectedDryRunAgentUi_Ck10();
     }
 
     // [CK10] Gọi lại GetAgents qua SignalR để đồng bộ Agent mới online/offline cho Tab 2
@@ -1731,17 +1758,53 @@ public partial class OperationsCenterForm : AntdUI.Window
             PopulateKnownAgentsForDryRun_Ck10(latest);
     }
 
-    // [CK10] Lấy AgentId sạch từ chuỗi đang chọn trong selDryRunAgentCk10
-    private string? ResolveSelectedDryRunAgentId_Ck10()
+    // [CK10] Lấy đúng AgentSummary đang chọn trong selDryRunAgentCk10
+    private AgentSummary? GetSelectedDryRunAgent_Ck10()
     {
+        var idx = selDryRunAgentCk10.SelectedIndex;
+        if (idx >= 0 && idx < _dryRunAgentsCk10.Count)
+            return _dryRunAgentsCk10[idx];
+
         var raw = selDryRunAgentCk10.Text?.Trim();
         if (string.IsNullOrWhiteSpace(raw) || raw.StartsWith("Chưa có", StringComparison.OrdinalIgnoreCase)
             || raw.StartsWith("Chọn Agent", StringComparison.OrdinalIgnoreCase))
             return null;
 
-        var parenIdx = raw.IndexOf(" (", StringComparison.Ordinal);
-        return parenIdx > 0 ? raw[..parenIdx].Trim() : raw;
+        return _dryRunAgentsCk10.FirstOrDefault(a =>
+            raw.Contains(a.AgentId, StringComparison.OrdinalIgnoreCase));
     }
+
+    // [CK10] Đồng bộ badge trạng thái Online (nhấp nháy Processing) / Offline (đứng yên) cạnh dropdown
+    private void UpdateSelectedDryRunAgentUi_Ck10()
+    {
+        if (badgeDryRunAgentStatusCk10 is null || badgeDryRunAgentStatusCk10.IsDisposed)
+            return;
+
+        var agent = GetSelectedDryRunAgent_Ck10();
+        if (agent is { IsOnline: true })
+        {
+            badgeDryRunAgentStatusCk10.Text = "Online";
+            badgeDryRunAgentStatusCk10.State = AntdUI.TState.Processing;
+            badgeDryRunAgentStatusCk10.ForeColor = Color.FromArgb(29, 78, 216);
+        }
+        else if (agent is { IsOnline: false })
+        {
+            badgeDryRunAgentStatusCk10.Text = "Offline";
+            badgeDryRunAgentStatusCk10.State = AntdUI.TState.Default;
+            badgeDryRunAgentStatusCk10.ForeColor = Color.FromArgb(100, 116, 139);
+        }
+        else
+        {
+            badgeDryRunAgentStatusCk10.Text = "—";
+            badgeDryRunAgentStatusCk10.State = AntdUI.TState.Default;
+            badgeDryRunAgentStatusCk10.ForeColor = Color.FromArgb(148, 163, 184);
+        }
+
+        UpdateActionButtonsState_Ck10();
+    }
+
+    // [CK10] Lấy AgentId sạch từ đối tượng đang chọn trong selDryRunAgentCk10
+    private string? ResolveSelectedDryRunAgentId_Ck10() => GetSelectedDryRunAgent_Ck10()?.AgentId;
 
     // [CK10] Hiển thị chi tiết 1 AlertEventDto vào khung đọc bên dưới
     private void UpdateAlertDetailView_Ck10(AlertEventDto? alert)
@@ -1783,6 +1846,7 @@ public partial class OperationsCenterForm : AntdUI.Window
 
         if (proposal is null)
         {
+            clbProposalTargetsCk10.HorizontalExtent = 0;
             lblDiskFreeBeforeValCk10.Text = "Trống trước: —";
             lblDiskEstReclaimValCk10.Text = "Dự kiến dọn: —";
             lblDiskActualReclaimValCk10.Text = "Thực tế đã dọn: —";
@@ -1796,13 +1860,32 @@ public partial class OperationsCenterForm : AntdUI.Window
                 ? $"Thực tế đã dọn: {MetricsFormatter.FormatBytes(proposal.ActualReclaimBytes.Value)}"
                 : "Thực tế đã dọn: Chưa chạy";
 
+            var isPending = string.Equals(proposal.Status, "PendingApproval", StringComparison.OrdinalIgnoreCase);
+            var hasApprovedCache = _proposalApprovedTargetsCacheCk10.TryGetValue(proposal.ProposalId, out var approvedSet);
+            var maxWidth = 0;
+
             foreach (var target in proposal.Targets)
             {
                 var label = $"[{target.TargetKey}] {target.DisplayName} — {MetricsFormatter.FormatBytes(target.ReclaimableBytes)} ({target.FileCount} tệp) | {target.ResolvedPath}";
                 var idx = clbProposalTargetsCk10.Items.Add(new ProposalTargetItemCk10(target, label));
-                if (target.Exists && target.ReclaimableBytes > 0)
+
+                var shouldCheck = isPending
+                    ? target.Exists && target.ReclaimableBytes > 0
+                    : hasApprovedCache && approvedSet!.Contains(target.TargetKey);
+                if (shouldCheck)
                     clbProposalTargetsCk10.SetItemChecked(idx, true);
+
+                var itemWidth = TextRenderer.MeasureText(label, clbProposalTargetsCk10.Font).Width + S(44);
+                if (itemWidth > maxWidth)
+                    maxWidth = itemWidth;
             }
+            clbProposalTargetsCk10.HorizontalExtent = maxWidth;
+
+            var summaryText = !string.IsNullOrWhiteSpace(proposal.SummaryMessage)
+                ? proposal.SummaryMessage
+                : (_proposalSummaryCacheCk10.TryGetValue(proposal.ProposalId, out var cachedSummary)
+                    ? cachedSummary
+                    : null);
 
             lblProposalMetaCk10.Text =
                 $"Proposal: {proposal.ProposalId:N}\n" +
@@ -1814,8 +1897,8 @@ public partial class OperationsCenterForm : AntdUI.Window
                 (!string.IsNullOrWhiteSpace(proposal.RejectedReason)
                     ? $"Lý do từ chối: {proposal.RejectedReason}\n"
                     : string.Empty) +
-                (!string.IsNullOrWhiteSpace(proposal.SummaryMessage)
-                    ? $"Kết quả: {proposal.SummaryMessage}"
+                (!string.IsNullOrWhiteSpace(summaryText)
+                    ? $"Kết quả: {summaryText}"
                     : string.Empty);
         }
 
@@ -1833,7 +1916,7 @@ public partial class OperationsCenterForm : AntdUI.Window
         var isPendingProposal = _selectedProposalCk10 is not null
             && string.Equals(_selectedProposalCk10.Status, "PendingApproval", StringComparison.OrdinalIgnoreCase);
 
-        btnNewDryRunScanCk10.Enabled = _canRunOperationsCk10;
+        btnNewDryRunScanCk10.Enabled = _canRunOperationsCk10 && !_diskActionRunningCk10 && GetSelectedDryRunAgent_Ck10() is { IsOnline: true };
         btnApproveProposalCk10.Enabled = _canRunOperationsCk10 && isPendingProposal;
         btnRejectProposalCk10.Enabled = _canRunOperationsCk10 && isPendingProposal;
         txtRejectReasonCk10.Enabled = _canRunOperationsCk10 && isPendingProposal;
@@ -1905,6 +1988,8 @@ public partial class OperationsCenterForm : AntdUI.Window
 
         // Ẩn rõ ràng các nút tác động đối với NetOpsViewer (hoặc tài khoản chưa đủ quyền RunCommands)
         btnAcknowledgeAlertCk10.Visible = perm.CanRunCommands;
+        selDryRunAgentCk10.Visible = perm.CanRunCommands;
+        badgeDryRunAgentStatusCk10.Visible = perm.CanRunCommands;
         btnNewDryRunScanCk10.Visible = perm.CanRunCommands;
         btnApproveProposalCk10.Visible = perm.CanRunCommands;
         btnRejectProposalCk10.Visible = perm.CanRunCommands;
@@ -1916,6 +2001,8 @@ public partial class OperationsCenterForm : AntdUI.Window
 
         if (perm.CanRunCommands)
         {
+            pnlDiskBannerCk10.Visible = true;
+            pnlDiskLayoutCk10.RowStyles[0].Height = SF(40F);
             pnlDiskBannerCk10.Back = Color.FromArgb(239, 246, 255);
             pnlDiskBannerCk10.BorderColor = Color.FromArgb(191, 219, 254);
             lblDiskPermissionBannerCk10.ForeColor = Color.FromArgb(29, 78, 216);
@@ -1923,10 +2010,8 @@ public partial class OperationsCenterForm : AntdUI.Window
         }
         else
         {
-            pnlDiskBannerCk10.Back = Color.FromArgb(255, 251, 235);
-            pnlDiskBannerCk10.BorderColor = Color.FromArgb(253, 230, 138);
-            lblDiskPermissionBannerCk10.ForeColor = Color.FromArgb(180, 83, 9);
-            lblDiskPermissionBannerCk10.Text = "Chế độ NetOpsViewer (Read-only): API /api/disk-cleanup/proposals yêu cầu quyền RunCommands (Server sẽ trả HTTP 403).";
+            pnlDiskBannerCk10.Visible = false;
+            pnlDiskLayoutCk10.RowStyles[0].Height = 0F;
         }
 
         UpdateActionButtonsState_Ck10();
@@ -2317,18 +2402,20 @@ public partial class OperationsCenterForm : AntdUI.Window
             return;
         }
 
-        var agentId = ResolveSelectedDryRunAgentId_Ck10();
-        if (string.IsNullOrWhiteSpace(agentId))
+        var selectedAgent = GetSelectedDryRunAgent_Ck10();
+        if (selectedAgent is null)
         {
             SetOpsStatus_Ck10("Vui lòng chọn một Agent ở ô bên cạnh để quét Dry-run.", true);
             return;
         }
 
-        if (selDryRunAgentCk10.Text?.Contains("[Offline]", StringComparison.OrdinalIgnoreCase) == true)
+        if (!selectedAgent.IsOnline)
         {
-            SetOpsStatus_Ck10($"Agent {agentId} hiện đang Offline, không thể quét Dry-run.", true);
+            SetOpsStatus_Ck10($"Agent {selectedAgent.AgentId} hiện đang Offline, không thể quét Dry-run.", true);
             return;
         }
+
+        var agentId = selectedAgent.AgentId;
 
         _diskActionRunningCk10 = true;
         btnNewDryRunScanCk10.Loading = true;
@@ -2440,10 +2527,16 @@ public partial class OperationsCenterForm : AntdUI.Window
                 return;
             }
 
+            _proposalApprovedTargetsCacheCk10[res.Data.ProposalId] = new HashSet<string>(selectedKeys, StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrWhiteSpace(res.Data.SummaryMessage))
+                _proposalSummaryCacheCk10[res.Data.ProposalId] = res.Data.SummaryMessage.Trim();
+
             _selectedProposalCk10 = res.Data;
             await LoadDiskProposalsAsync_Ck10();
-            SetOpsStatus_Ck10(
-                $"Hoàn tất dọn Disk ({res.Data.Status}) — đã giải phóng {MetricsFormatter.FormatBytes(res.Data.ActualReclaimBytes ?? 0)}.");
+            var detailSuffix = string.IsNullOrWhiteSpace(res.Data.SummaryMessage)
+                ? $"đã giải phóng {MetricsFormatter.FormatBytes(res.Data.ActualReclaimBytes ?? 0)}."
+                : res.Data.SummaryMessage;
+            SetOpsStatus_Ck10($"Hoàn tất dọn Disk ({res.Data.Status}) — {detailSuffix}");
         }
         catch (OperationCanceledException)
         {

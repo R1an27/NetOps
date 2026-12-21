@@ -55,7 +55,7 @@ partial class Form1
         lblOpsBarTitleCk10 = new AntdUI.Label
         {
             Name = "lblOpsBarTitleCk10",
-            Text = "TRUNG TÂM ĐIỀU KHIỂN (CK10) · Cảnh báo · Duyệt dọn Disk · Logs & SSH",
+            Text = "TRUNG TÂM ĐIỀU KHIỂN · Cảnh báo · Duyệt dọn Disk · Logs & SSH",
             Dock = DockStyle.Fill,
             Margin = new Padding(0),
             Font = new Font("Segoe UI", 9F, FontStyle.Bold),
