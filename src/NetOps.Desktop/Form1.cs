@@ -14,6 +14,8 @@ public partial class Form1 : AntdUI.Window
 
     private readonly HubConnection _hubConnection;
     private readonly OidcClient _oidcClient;
+    private readonly SystemBrowser _systemBrowser = new();
+    private int _signInAttemptId;
 
     // Tạo duy nhất 1 bộ gọi API Metrics dùng chung trong suốt thời gian Form1 mở.
     // Vì sao không tạo mới (new MetricsApiClient) mỗi lần bấm mở cửa sổ chọn Agent?
@@ -83,6 +85,7 @@ public partial class Form1 : AntdUI.Window
         connectionLayout.Controls.Add(btnLogout, 2, 0);
         connectionLayout.SetRowSpan(btnLogout, 2);
         InitializePasswordResetUi_Ck12(); // [CK12] Khởi tạo nút "Quên MK?" cạnh Logout và hộp thoại hỗ trợ Quên mật khẩu
+        InitializeOperationsCenterUi_Ck10(); // [CK10] Khởi tạo thanh truy cập Trung tâm điều khiển (Cảnh báo · Disk · Logs)
         // Tạo một đối tượng chứa cấu hình đăng nhập, rồi giữ nó trong biến options.
         var options = new OidcClientOptions
         {
@@ -100,7 +103,7 @@ public partial class Form1 : AntdUI.Window
             // Danh sách scope này phục vụ việc yêu cầu thông tin trong quy trình đăng nhập.
             Scope = "openid profile email",
             // Khi cần mở trình duyệt để đăng nhập, hãy sử dụng đối tượng SystemBrowser này.
-            Browser = new SystemBrowser()
+            Browser = _systemBrowser
         };
 
         // Tạo công cụ đăng nhập/đăng xuất/gia hạn token với Keycloak từ cấu hình trên.
@@ -131,6 +134,7 @@ public partial class Form1 : AntdUI.Window
         // nhận dữ liệu kiểu CommandOutput, rồi đưa nội dung vào khung Command Output.
         _hubConnection.On<CommandOutput>("CommandOutputReceived", ReceiveCommandOutputAsync);
         _hubConnection.Closed += OnConnectionClosedAsync;
+        RegisterAlertSignalR_Ck10(); // [CK10] Đăng ký lắng nghe sự kiện SignalR AlertNotification (Bước 3)
 
 
 
@@ -461,6 +465,7 @@ public partial class Form1 : AntdUI.Window
     }
     private async Task SignInAsync()
     {
+        var attemptId = ++_signInAttemptId;
         // [1.2] Thay riêng phương thức OnShown
         try
         {
@@ -474,7 +479,7 @@ public partial class Form1 : AntdUI.Window
             // https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/async-scenarios
             var result = await _oidcClient.LoginAsync();
 
-            if (IsDisposed || Disposing)
+            if (IsDisposed || Disposing || attemptId != _signInAttemptId)
                 return;
 
             // [1.4] Vì sao cần kiểm tra result.IsError?
@@ -484,6 +489,12 @@ public partial class Form1 : AntdUI.Window
             // IsError: có lỗi hay không.
             if (result.IsError)
             {
+                if (string.Equals(result.Error, "UserCancel", StringComparison.OrdinalIgnoreCase))
+                {
+                    SetStatus("Sign-in cancelled. Click 'Sign In' to try again.");
+                    return;
+                }
+
                 SetStatus(
                     // Error: mã hoặc tên lỗi.
                     // ErrorDescription: mô tả bổ sung.
@@ -532,6 +543,7 @@ public partial class Form1 : AntdUI.Window
             if (btnLogout != null)
                 btnLogout.Enabled = true;
             UpdatePasswordResetButtonState_Ck12(); // [CK12] Khóa nút "Quên MK?" sau khi đã đăng nhập thành công
+            RefreshUserRoleUi_Ck10(); // [CK10] Cập nhật Role hiện tại từ JWT Access Token (Bước 1)
             // Khi bạn bấm OK trên hộp thoại, chương trình tiếp tục chạy:
             // Sau đó bắt đầu kết nối,
             // rồi chờ kết nối bằng await.
@@ -539,7 +551,7 @@ public partial class Form1 : AntdUI.Window
         }
         catch (Exception ex)
         {
-            if (IsDisposed || Disposing)
+            if (IsDisposed || Disposing || attemptId != _signInAttemptId)
                 return;
 
             SetStatus($"Sign-in failed: {ex.Message}", true);
@@ -642,6 +654,8 @@ public partial class Form1 : AntdUI.Window
         UpdateStopButtonState();
         UpdateCommandAssistConnectionState_Ck05(false); // [CK05] Khóa nút CK05 và ẩn gợi ý khi đăng xuất
         UpdatePasswordResetButtonState_Ck12(); // [CK12] Mở lại nút "Quên MK?" sau khi đăng xuất
+        UpdateOperationsCenterConnectionState_Ck10(false); // [CK10] Khóa nút mở Trung tâm điều khiển khi đăng xuất
+        RefreshUserRoleUi_Ck10(); // [CK10] Xóa trạng thái Role sau khi đăng xuất
 
         txtAgentId.Text = string.Empty;
         txtCommand.Text = string.Empty;
@@ -674,6 +688,7 @@ public partial class Form1 : AntdUI.Window
         btnSend.Enabled = connected && !btnSend.Loading;
         UpdateStopButtonState();
         UpdateCommandAssistConnectionState_Ck05(connected); // [CK05] Đồng bộ trạng thái nút Top lệnh và Đối chiếu Output
+        UpdateOperationsCenterConnectionState_Ck10(connected); // [CK10] Đồng bộ nút mở Trung tâm điều khiển theo kết nối SignalR
     }
 
     private Task OnConnectionClosedAsync(Exception? exception)
@@ -1069,7 +1084,9 @@ public partial class Form1 : AntdUI.Window
         _metricsClient.Dispose();
 
         _commandHistoryClient.Dispose(); // [CK05]
+        _systemBrowser.CancelPending();
         DisposePasswordResetResources_Ck12(); // [CK12] Giải phóng ToolTip của nút Quên mật khẩu
+        DisposeOperationsCenterResources_Ck10(); // [CK10] Đóng cửa sổ OperationsCenterForm khi tắt Form1
 
         try
         {
