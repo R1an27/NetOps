@@ -185,7 +185,7 @@ public static class AlertEndpoints
                 query = query.Where(x => x.Status == st);
             if (CommandHistoryEndpoints.NormalizeExact(severity, "Info", "Warning", "Critical") is { } sev)
                 query = query.Where(x => x.Severity == sev);
-            if (CommandHistoryEndpoints.NormalizeExact(metricType, "cpu_percent", "memory_percent", "disk_free_gb", "agent_offline") is { } mt)
+            if (CommandHistoryEndpoints.NormalizeExact(metricType, "cpu_percent", "memory_percent", "disk_free_gb", "agent_offline", "ssh_bruteforce") is { } mt)
                 query = query.Where(x => x.MetricType == mt);
 
             var totalCount = await query.CountAsync(ct);

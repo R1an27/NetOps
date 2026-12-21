@@ -202,6 +202,12 @@ public class AlertingTests
                 ThresholdValue = 85, Status = "Resolved", Severity = "Warning", Summary = "Resolved CPU",
                 FiredAtUtc = DateTime.UtcNow.AddMinutes(-5), ResolvedAtUtc = DateTime.UtcNow
             });
+            db.AlertEvents.Add(new AlertEventEntity
+            {
+                Id = Guid.NewGuid(), AgentId = "win-01", MetricType = "ssh_bruteforce", MetricValue = 6,
+                ThresholdValue = 5, Status = "Firing", Severity = "Critical", Summary = "SSH brute-force from 203.0.113.10",
+                FiredAtUtc = DateTime.UtcNow.AddMinutes(-1)
+            });
             await db.SaveChangesAsync();
         }
 
@@ -243,6 +249,12 @@ public class AlertingTests
 
         var events = await viewer.GetFromJsonAsync<PagedResultDto<AlertEventDto>>("/api/alerts/events?status=Resolved");
         Assert.Equal(1, events!.TotalCount);
+
+        var sshEvents = await viewer.GetFromJsonAsync<PagedResultDto<AlertEventDto>>("/api/alerts/events?metricType=ssh_bruteforce");
+        Assert.Equal(1, sshEvents!.TotalCount);
+        var sshAlert = Assert.Single(sshEvents.Items);
+        Assert.Equal("ssh_bruteforce", sshAlert.MetricType);
+        Assert.Equal("SshBruteForce", sshAlert.RuleName);
 
         // Acknowledge trên event đã Resolved -> 409 Conflict
         Assert.Equal(HttpStatusCode.Conflict, (await op.PostAsync($"/api/alerts/events/{eventId}/acknowledge", null)).StatusCode);
