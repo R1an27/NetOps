@@ -14,6 +14,8 @@ public partial class Form1 : AntdUI.Window
 
     private readonly HubConnection _hubConnection;
     private readonly OidcClient _oidcClient;
+    private readonly SystemBrowser _systemBrowser = new();
+    private int _signInAttemptId;
 
     // Tạo duy nhất 1 bộ gọi API Metrics dùng chung trong suốt thời gian Form1 mở.
     // Vì sao không tạo mới (new MetricsApiClient) mỗi lần bấm mở cửa sổ chọn Agent?
@@ -101,7 +103,7 @@ public partial class Form1 : AntdUI.Window
             // Danh sách scope này phục vụ việc yêu cầu thông tin trong quy trình đăng nhập.
             Scope = "openid profile email",
             // Khi cần mở trình duyệt để đăng nhập, hãy sử dụng đối tượng SystemBrowser này.
-            Browser = new SystemBrowser()
+            Browser = _systemBrowser
         };
 
         // Tạo công cụ đăng nhập/đăng xuất/gia hạn token với Keycloak từ cấu hình trên.
@@ -463,6 +465,7 @@ public partial class Form1 : AntdUI.Window
     }
     private async Task SignInAsync()
     {
+        var attemptId = ++_signInAttemptId;
         // [1.2] Thay riêng phương thức OnShown
         try
         {
@@ -476,7 +479,7 @@ public partial class Form1 : AntdUI.Window
             // https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/async-scenarios
             var result = await _oidcClient.LoginAsync();
 
-            if (IsDisposed || Disposing)
+            if (IsDisposed || Disposing || attemptId != _signInAttemptId)
                 return;
 
             // [1.4] Vì sao cần kiểm tra result.IsError?
@@ -486,6 +489,12 @@ public partial class Form1 : AntdUI.Window
             // IsError: có lỗi hay không.
             if (result.IsError)
             {
+                if (string.Equals(result.Error, "UserCancel", StringComparison.OrdinalIgnoreCase))
+                {
+                    SetStatus("Sign-in cancelled. Click 'Sign In' to try again.");
+                    return;
+                }
+
                 SetStatus(
                     // Error: mã hoặc tên lỗi.
                     // ErrorDescription: mô tả bổ sung.
@@ -542,7 +551,7 @@ public partial class Form1 : AntdUI.Window
         }
         catch (Exception ex)
         {
-            if (IsDisposed || Disposing)
+            if (IsDisposed || Disposing || attemptId != _signInAttemptId)
                 return;
 
             SetStatus($"Sign-in failed: {ex.Message}", true);
@@ -1075,6 +1084,7 @@ public partial class Form1 : AntdUI.Window
         _metricsClient.Dispose();
 
         _commandHistoryClient.Dispose(); // [CK05]
+        _systemBrowser.CancelPending();
         DisposePasswordResetResources_Ck12(); // [CK12] Giải phóng ToolTip của nút Quên mật khẩu
         DisposeOperationsCenterResources_Ck10(); // [CK10] Đóng cửa sổ OperationsCenterForm khi tắt Form1
 
