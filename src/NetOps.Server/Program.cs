@@ -438,6 +438,7 @@ app.MapCommandHistoryEndpoints();
 app.MapAlertEndpoints();
 app.MapLogEndpoints();
 app.MapDiskCleanupEndpoints();
+app.MapSshEndpoints(); // [CK11] Mở 2 REST API /api/ssh/probe-host-key và /api/ssh/execute
 
 await app.InitializeNetOpsDatabaseAsync();
 

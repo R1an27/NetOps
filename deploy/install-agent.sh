@@ -39,7 +39,12 @@ if [ "${1:-}" = "--uninstall" ]; then
   rm -f "$SERVICE_FILE"
   systemctl daemon-reload
   rm -rf "$INSTALL_DIR"
-  echo "Da go xong! (Thu muc du lieu $DATA_DIR duoc giu lai; chay 'sudo rm -rf $DATA_DIR' neu muon xoa han.)"
+  if [ "${2:-}" = "--purge" ]; then
+    rm -rf "$DATA_DIR" /etc/netops-agent.conf
+    echo "Da go sach toan bo chuong trinh va du lieu ($DATA_DIR)."
+  else
+    echo "Da go xong! (Thu muc du lieu $DATA_DIR duoc giu lai; dung '--uninstall --purge' neu muon xoa han.)"
+  fi
   exit 0
 fi
 
@@ -88,6 +93,10 @@ fi
 # Không nên để Agent chạy bằng quyền root; tạo riêng 1 tài khoản hệ thống không cho đăng nhập shell.
 # Lệnh "id -u ... || useradd ..." nghĩa là: nếu user chưa tồn tại thì mới tạo mới.
 id -u "$SERVICE_USER" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
+# Thêm user netops-agent vào nhóm systemd-journal để đọc được log hệ thống/SSH cho CK09 mà không cần quyền root
+if getent group systemd-journal >/dev/null 2>&1; then
+  usermod -aG systemd-journal "$SERVICE_USER"
+fi
 
 mkdir -p "$INSTALL_DIR" "$DATA_DIR"
 # install -m 755 vừa copy file binary vừa cấp quyền chạy (rwxr-xr-x) trong 1 bước duy nhất.
