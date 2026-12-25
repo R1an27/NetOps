@@ -1,6 +1,6 @@
 // === [CK12] START ===
-// Logic giao diện cho Trang tải NetOps v2 (docs/index.html) — nâng cấp theo ui-ux-pro-max.
-// Đọc dữ liệu từ window.NETOPS_RELEASE_CONFIG (docs/assets/release-config.js), giữ 100% tương thích Bước 5.
+// Logic giao diện cho Trang tải NetOps v2 (docs/index.html) - Hallmark Terminal Redesign.
+// Đọc dữ liệu từ window.NETOPS_RELEASE_CONFIG (docs/assets/release-config.js), vẽ QR SVG ngoại tuyến qua window.NetOpsQr.
 
 (function () {
   "use strict";
@@ -69,7 +69,7 @@
       flashCopiedButton(sourceBtn);
       showToast(`Đã sao chép ${label}`);
     } catch {
-      showToast("Không thể tự sao chép — vui lòng bôi đen và nhấn Ctrl+C.");
+      showToast("Không thể tự sao chép: vui lòng bôi đen và nhấn Ctrl+C.");
     }
   }
 
@@ -122,15 +122,30 @@
     }
   }
 
-  // [CK12] 2. Khung Mã QR (Ảnh thật hoặc placeholder TODO [CK12])
+  // [CK12] 2. Khung Mã QR (ưu tiên qrImagePath nếu có; mặc định tự vẽ QR SVG ISO/IEC 18004 ngoại tuyến)
+  const isLiveHttpHost =
+    window.location.protocol === "https:" ||
+    (window.location.protocol === "http:" &&
+      !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname));
+  const effectiveQrUrl = isLiveHttpHost
+    ? `${window.location.origin}${window.location.pathname}`
+    : cfg.qrTargetUrl;
+
   const qrFrame = el("qr-frame");
-  function renderQrPlaceholder(container, note) {
-    container.innerHTML = `
-      <div class="qr-placeholder">
-        <span class="qr-placeholder-tag">TODO [CK12]</span>
-        <p class="qr-placeholder-text">${note}</p>
-      </div>
-    `;
+  function renderLiveQr(container, targetUrl) {
+    if (window.NetOpsQr && typeof window.NetOpsQr.renderSvg === "function") {
+      try {
+        container.innerHTML = window.NetOpsQr.renderSvg(targetUrl, {
+          size: 400,
+          margin: 4,
+          label: `Mã QR tải NetOps v2 (${targetUrl})`
+        });
+        return;
+      } catch (err) {
+        console.error("Không thể tạo mã QR SVG:", err);
+      }
+    }
+    container.innerHTML = `<p class="qr-fallback-text">Không thể tạo mã QR cho ${targetUrl}. Vui lòng sao chép liên kết bên dưới.</p>`;
   }
 
   if (qrFrame) {
@@ -138,26 +153,26 @@
     if (cfg.qrImagePath && cfg.qrImagePath.trim() !== "") {
       const img = document.createElement("img");
       img.className = "qr-image";
-      img.width = 184;
-      img.height = 184;
+      img.width = 400;
+      img.height = 400;
       img.src = cfg.qrImagePath.trim();
-      img.alt = `Mã QR tải NetOps v2 (${cfg.qrTargetUrl})`;
+      img.alt = `Mã QR tải NetOps v2 (${effectiveQrUrl})`;
       img.addEventListener("error", () => {
-        renderQrPlaceholder(qrFrame, `Không tìm thấy ảnh QR tại "${cfg.qrImagePath}". Kiểm tra lại đường dẫn ở Bước 5.`);
+        renderLiveQr(qrFrame, effectiveQrUrl);
       });
       qrFrame.appendChild(img);
     } else {
-      renderQrPlaceholder(qrFrame, "Chưa gắn ảnh QR thật. Cập nhật qrImagePath trong docs/assets/release-config.js ở Bước 5.");
+      renderLiveQr(qrFrame, effectiveQrUrl);
     }
   }
 
-  if (el("qr-target-url")) el("qr-target-url").textContent = cfg.qrTargetUrl;
+  if (el("qr-target-url")) el("qr-target-url").textContent = effectiveQrUrl;
   const copyQrUrlBtn = el("btn-copy-qr-url");
   if (copyQrUrlBtn) {
-    copyQrUrlBtn.addEventListener("click", () => copyText(cfg.qrTargetUrl, "đường dẫn QR", copyQrUrlBtn));
+    copyQrUrlBtn.addEventListener("click", () => copyText(effectiveQrUrl, "đường dẫn QR", copyQrUrlBtn));
   }
 
-  // [CK12] 3. Dựng 3 thẻ gói Agent (CK11) với Vector OS Icon nhất quán
+  // [CK12] 3. Dựng 3 dòng gói Agent (man-page ledger rows, không dùng icon card lặp)
   const agentGrid = el("agent-cards-grid");
   function pickAgentIcon(item) {
     if (item.id.includes("linux")) return ICONS.linux;
@@ -170,44 +185,42 @@
     cfg.assets
       .filter((item) => item.kind === "agent")
       .forEach((item) => {
-        const card = document.createElement("article");
-        card.className = "agent-card";
-        card.innerHTML = `
-          <div class="agent-card-top">
-            <span class="os-icon-box" aria-hidden="true">${pickAgentIcon(item)}</span>
-            <span class="badge badge-neutral"></span>
-          </div>
-          <div>
+        const row = document.createElement("article");
+        row.className = "agent-row";
+        row.innerHTML = `
+          <div class="agent-row-id">
+            <div class="agent-row-meta">
+              <span aria-hidden="true">${pickAgentIcon(item)}</span>
+              <span class="badge"></span>
+            </div>
             <h3 class="agent-card-title"></h3>
-            <p class="agent-card-file"></p>
+            <code class="agent-card-file"></code>
           </div>
           <p class="agent-card-desc"></p>
-          <div class="agent-card-footer">
-            <span class="file-size-label tabular"></span>
-            <a class="btn btn-secondary btn-sm" rel="noopener">${ICONS.download}<span>Tải gói</span></a>
-          </div>
+          <span class="file-size-label num"></span>
+          <a class="btn btn-secondary btn-sm" rel="noopener">${ICONS.download}<span>Tải gói</span></a>
         `;
-        card.querySelector(".badge").textContent = item.platform;
-        card.querySelector(".agent-card-title").textContent = item.displayName;
-        card.querySelector(".agent-card-file").textContent = item.fileName;
-        card.querySelector(".agent-card-desc").textContent = item.description;
-        card.querySelector(".file-size-label").textContent = item.sizeLabel;
-        card.querySelector("a").href = assetUrl(item.fileName);
-        agentGrid.appendChild(card);
+        row.querySelector(".badge").textContent = item.platform;
+        row.querySelector(".agent-card-title").textContent = item.displayName;
+        row.querySelector(".agent-card-file").textContent = item.fileName;
+        row.querySelector(".agent-card-desc").textContent = item.description;
+        row.querySelector(".file-size-label").textContent = item.sizeLabel;
+        row.querySelector("a").href = assetUrl(item.fileName);
+        agentGrid.appendChild(row);
       });
   }
 
-  // [CK12] 4. Dựng bảng kiểm tra SHA256SUMS (có data-label cho stacked mobile cards <= 680px)
+  // [CK12] 4. Dựng bảng kiểm tra SHA256SUMS (có data-label cho mobile stacked rows <= 54rem)
   const tbody = el("checksum-table-body");
   const allHashesValid = cfg.assets.every((item) => isValidSha256(item.sha256));
   const statusBadge = el("checksum-status-badge");
   if (statusBadge) {
     if (allHashesValid) {
-      statusBadge.className = "badge badge-success";
+      statusBadge.className = "status-tag";
       statusBadge.innerHTML = `${ICONS.check}<span>Đã đồng bộ đủ 4 mã SHA-256 thật</span>`;
     } else {
-      statusBadge.className = "badge badge-warn";
-      statusBadge.innerHTML = `${ICONS.alert}<span>TODO [CK12]: Chờ điền SHA-256 thật từ SHA256SUMS</span>`;
+      statusBadge.className = "status-tag badge-warn";
+      statusBadge.innerHTML = `${ICONS.alert}<span>Chờ điền SHA-256 thật từ SHA256SUMS</span>`;
     }
   }
 
@@ -250,7 +263,7 @@
       copyBtn.addEventListener("click", () => copyText(item.sha256, `SHA-256 của ${item.fileName}`, copyBtn));
 
       const dlLink = document.createElement("a");
-      dlLink.className = "btn btn-primary btn-sm";
+      dlLink.className = "btn btn-secondary btn-sm";
       dlLink.href = assetUrl(item.fileName);
       dlLink.rel = "noopener";
       dlLink.innerHTML = `${ICONS.download}<span>Tải</span>`;
@@ -298,13 +311,13 @@
       const expected = selected.sha256.trim().toLowerCase();
       if (raw === expected) {
         verifyResult.className = "verifier-result is-match";
-        verifyResult.innerHTML = `${ICONS.check}<span>KHỚP 100% — Tệp ${selected.fileName} nguyên vẹn, an toàn để cài đặt.</span>`;
+        verifyResult.innerHTML = `${ICONS.check}<span>KHỚP 100%: Tệp ${selected.fileName} nguyên vẹn, an toàn để cài đặt.</span>`;
       } else if (!SHA256_REGEX.test(raw)) {
         verifyResult.className = "verifier-result is-pending";
         verifyResult.innerHTML = `${ICONS.alert}<span>Chuỗi vừa dán chưa đủ chuẩn 64 ký tự hex (hiện có ${raw.length} ký tự). Hãy copy lại kết quả từ Get-FileHash / sha256sum.</span>`;
       } else {
         verifyResult.className = "verifier-result is-mismatch";
-        verifyResult.innerHTML = `${ICONS.alert}<span>KHÔNG KHỚP SHA-256! Không nên chạy tệp này — hãy tải lại từ GitHub Releases.</span>`;
+        verifyResult.innerHTML = `${ICONS.alert}<span>KHÔNG KHỚP SHA-256! Không nên chạy tệp này: hãy tải lại từ GitHub Releases.</span>`;
       }
     }
 

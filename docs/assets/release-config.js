@@ -20,12 +20,13 @@ window.NETOPS_RELEASE_CONFIG = {
   // hoặc khóa cứng theo tag: "https://github.com/R1an27/NetOps/releases/download/v0.1.0-preview.1"
   releaseDownloadBaseUrl: "https://github.com/R1an27/NetOps/releases/latest/download",
 
-  // TODO [CK12]: Đường dẫn tới ảnh mã QR thật sau khi tạo ở Bước 5 (ví dụ: "assets/qr-netops-download.png").
-  // Để rỗng "" thì giao diện tự hiện khung placeholder nhắc việc.
+  // TODO [CK12]: Đường dẫn tới ảnh mã QR tùy chọn (ví dụ: "assets/qr-netops-download.png").
+  // Để rỗng "" thì trang tự vẽ mã QR SVG chuẩn ISO/IEC 18004 bằng assets/qr-svg.js (hoạt động 100% offline).
   qrImagePath: "",
 
-  // TODO [CK12]: URL thật được mã hóa bên trong mã QR (trang tải GitHub Pages hoặc link tải trực tiếp .exe)
-  qrTargetUrl: "https://r1an27.github.io/NetOps/",
+  // URL mặc định mã hóa trong QR khi mở cục bộ (file:// hoặc localhost).
+  // Khi triển khai tĩnh trên VM qua HTTPS (hoặc domain công khai), download-app.js tự dùng window.location.origin + window.location.pathname.
+  qrTargetUrl: "https://download.r1antech.online/",
 
   // Danh sách 4 gói phát hành chuẩn (Desktop CK12 + 3 gói Agent CK11) khớp 1-1 với file SHA256SUMS
   assets: [
