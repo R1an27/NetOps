@@ -1,0 +1,1663 @@
+/* === [CK12] START ===
+ * NetOps v2 — Download Center Design System (ui-ux-pro-max: Swiss Modernism 2.0 + Bento Box Grid + Accessible & Ethical)
+ * Typography Pairing: Developer Mono (IBM Plex Sans + JetBrains Mono, system fallback 100% offline)
+ * Brand Palette: #101C30 (NetOps Navy), #F3F6FA (Canvas), #FFFFFF (Surface), #DCE4EE (Border), #1463D6 (Primary Blue)
+ */
+
+:root {
+  /* Semantic Brand & Surface Tokens */
+  --netops-navy: #101C30;
+  --netops-navy-elevated: #172742;
+  --netops-navy-border: rgba(255, 255, 255, 0.13);
+  --netops-canvas: #F3F6FA;
+  --netops-surface: #FFFFFF;
+  --netops-surface-subtle: #F8FAFD;
+  --netops-border: #DCE4EE;
+  --netops-border-strong: #C2D0E0;
+
+  /* Primary & Accent Tokens (WCAG AA >= 4.5:1 verified) */
+  --netops-primary: #1463D6;
+  --netops-primary-hover: #0E4EB0;
+  --netops-primary-soft: #EBF3FF;
+  --netops-primary-border: #BFDBFE;
+  --netops-sky: #38BDF8;
+
+  /* Text Tokens */
+  --netops-text: #101C30;
+  --netops-text-secondary: #334155;
+  --netops-text-muted: #52637A;
+  --netops-on-dark: #F8FAFC;
+  --netops-on-dark-muted: #CBD5E1;
+
+  /* Status Tokens (Always paired with icon + text, never color alone) */
+  --netops-success: #15803D;
+  --netops-success-bg: #F0FDF4;
+  --netops-success-border: #BBF7D0;
+  --netops-warn: #A16207;
+  --netops-warn-bg: #FFFBEB;
+  --netops-warn-border: #FDE68A;
+  --netops-danger: #B91C1C;
+  --netops-danger-bg: #FEF2F2;
+  --netops-danger-border: #FECACA;
+
+  /* Terminal / Code Surface Tokens */
+  --netops-code-bg: #0B1322;
+  --netops-code-bar: #131F35;
+  --netops-code-text: #E2E8F0;
+  --netops-code-muted: #94A3B8;
+
+  /* 4/8px Spacing Scale & Radius Tokens */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+
+  /* Consistent Elevation Scale */
+  --shadow-xs: 0 1px 2px rgba(16, 28, 48, 0.05);
+  --shadow-sm: 0 2px 8px rgba(16, 28, 48, 0.06);
+  --shadow-md: 0 12px 32px rgba(16, 28, 48, 0.10);
+  --shadow-primary: 0 4px 14px rgba(20, 99, 214, 0.28);
+
+  /* Motion Tokens (Decelerate enter / crisp press) */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-enter: 420ms;
+
+  /* Z-Index Scale */
+  --z-base: 1;
+  --z-sticky: 100;
+  --z-drawer: 150;
+  --z-toast: 200;
+
+  /* Typography */
+  --font-sans: "IBM Plex Sans", "Segoe UI", -apple-system, BlinkMacSystemFont, "Roboto", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", ui-monospace, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-size: 16px;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--netops-text);
+  background-color: var(--netops-canvas);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* [CK12] WCAG 2.2 AA: Đảm bảo section không bị sticky navbar che khi nhảy anchor / Tab */
+section[id] {
+  scroll-margin-top: 84px;
+}
+
+/* [CK12] Skip Link cho bàn phím và Screen Reader */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: var(--space-3);
+  background: var(--netops-primary);
+  color: #FFFFFF;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  text-decoration: none;
+  z-index: 1000;
+}
+
+.skip-link:focus {
+  left: var(--space-4);
+}
+
+a {
+  color: var(--netops-primary);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+/* [CK12] Visible Focus Ring rõ ràng (>= 3:1 contrast) */
+:where(a, button, input, select):focus-visible {
+  outline: 2.5px solid var(--netops-primary);
+  outline-offset: 2px;
+}
+
+.site-header :where(a, button):focus-visible,
+.hero-primary :where(a, button):focus-visible,
+.terminal-card :where(button):focus-visible {
+  outline-color: var(--netops-sky);
+}
+
+button,
+a,
+select,
+input {
+  touch-action: manipulation;
+}
+
+.container {
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 var(--space-6);
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.icon-sm {
+  width: 15px;
+  height: 15px;
+}
+
+.icon-lg {
+  width: 22px;
+  height: 22px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   [CK12] 1. STICKY HEADER & MOBILE NAVIGATION
+   ========================================================================== */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  background: rgba(16, 28, 48, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--netops-on-dark);
+  border-bottom: 1px solid var(--netops-navy-border);
+}
+
+.header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 68px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: #FFFFFF;
+  min-height: 44px;
+}
+
+.brand:hover {
+  text-decoration: none;
+}
+
+.brand-mark {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #1E7BFF 0%, #0E4EB0 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 10px rgba(20, 99, 214, 0.35);
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.brand-title {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.brand-subtitle {
+  font-size: 0.75rem;
+  color: var(--netops-on-dark-muted);
+}
+
+.header-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--netops-on-dark-muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+
+.nav-link:hover,
+.nav-link.is-active {
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.09);
+  text-decoration: none;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.version-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  color: #BAE6FD;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.version-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #38BDF8;
+}
+
+.btn-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+  font-size: 0.84rem;
+  font-weight: 600;
+  transition: background-color var(--dur-fast) ease, transform var(--dur-fast) ease;
+}
+
+.btn-header:hover {
+  background: rgba(255, 255, 255, 0.18);
+  text-decoration: none;
+}
+
+.btn-header:active {
+  transform: scale(0.98);
+}
+
+.mobile-menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #FFFFFF;
+  cursor: pointer;
+}
+
+.mobile-nav-panel {
+  border-top: 1px solid var(--netops-navy-border);
+  background: var(--netops-navy);
+  padding: var(--space-3) var(--space-5) var(--space-4);
+}
+
+.mobile-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mobile-nav-list a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--netops-on-dark);
+  font-weight: 500;
+  font-size: 0.9375rem;
+}
+
+.mobile-nav-list a:hover {
+  background: rgba(255, 255, 255, 0.08);
+  text-decoration: none;
+}
+
+/* ==========================================================================
+   [CK12] 2. MAIN LAYOUT & SECTION HEADERS
+   ========================================================================== */
+main {
+  padding: var(--space-8) 0 var(--space-12);
+}
+
+.section {
+  margin-top: var(--space-10);
+}
+
+.section-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.section-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--netops-primary);
+  margin: 0 0 6px;
+}
+
+.section-title {
+  font-size: 1.5rem;
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--netops-navy);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  margin: 0;
+}
+
+.section-desc {
+  margin: 6px 0 0;
+  color: var(--netops-text-secondary);
+  font-size: 0.9375rem;
+  max-width: 66ch;
+}
+
+/* ==========================================================================
+   [CK12] 3. ASYMMETRIC BENTO HERO (DARK NAVY INSTALLER + WHITE QR STATION)
+   ========================================================================== */
+.hero-bento {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.92fr);
+  gap: var(--space-5);
+  align-items: stretch;
+}
+
+.hero-primary {
+  position: relative;
+  border-radius: var(--radius-xl);
+  background-color: var(--netops-navy);
+  background-image:
+    radial-gradient(circle at 88% 12%, rgba(20, 99, 214, 0.32) 0%, transparent 46%),
+    radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+  background-size: 100% 100%, 24px 24px;
+  color: var(--netops-on-dark);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: var(--shadow-md);
+  padding: var(--space-8);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-6);
+  overflow: hidden;
+}
+
+.hero-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  border: 1px solid transparent;
+}
+
+.badge-dark-accent {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.34);
+  color: #E0F2FE;
+}
+
+.badge-dark-success {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(74, 222, 128, 0.32);
+  color: #DCFCE7;
+}
+
+.badge-dark-neutral {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #E2E8F0;
+}
+
+.badge-primary {
+  background: var(--netops-primary-soft);
+  color: var(--netops-primary);
+  border-color: var(--netops-primary-border);
+}
+
+.badge-neutral {
+  background: var(--netops-canvas);
+  color: var(--netops-text-secondary);
+  border-color: var(--netops-border);
+}
+
+.badge-success {
+  background: var(--netops-success-bg);
+  color: var(--netops-success);
+  border-color: var(--netops-success-border);
+}
+
+.badge-warn {
+  background: var(--netops-warn-bg);
+  color: var(--netops-warn);
+  border-color: var(--netops-warn-border);
+}
+
+.badge-danger {
+  background: var(--netops-danger-bg);
+  color: var(--netops-danger);
+  border-color: var(--netops-danger-border);
+}
+
+.hero-title {
+  margin: 0;
+  font-size: clamp(1.75rem, 2.8vw, 2.35rem);
+  line-height: 1.16;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  color: #FFFFFF;
+}
+
+.hero-lead {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--netops-on-dark-muted);
+  max-width: 58ch;
+}
+
+.hero-lead strong {
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}
+
+/* [CK12] Unified Button System (>= 44px touch targets, smooth press feedback) */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+  text-decoration: none;
+}
+
+.btn:hover {
+  text-decoration: none;
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn-hero-cta {
+  min-height: 50px;
+  padding: 12px 22px;
+  background: #FFFFFF;
+  color: var(--netops-navy);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
+}
+
+.btn-hero-cta:hover {
+  background: #EFF6FF;
+  color: var(--netops-navy);
+}
+
+.btn-hero-cta .cta-sub {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--netops-primary);
+  background: var(--netops-primary-soft);
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.btn-hero-ghost {
+  min-height: 50px;
+  padding: 12px 18px;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+}
+
+.btn-hero-ghost:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #FFFFFF;
+}
+
+.btn-primary {
+  background: var(--netops-primary);
+  color: #FFFFFF;
+  box-shadow: var(--shadow-primary);
+}
+
+.btn-primary:hover {
+  background: var(--netops-primary-hover);
+  color: #FFFFFF;
+}
+
+.btn-secondary {
+  background: var(--netops-surface);
+  color: var(--netops-navy);
+  border-color: var(--netops-border-strong);
+}
+
+.btn-secondary:hover {
+  background: var(--netops-canvas);
+  border-color: #9FB2C9;
+}
+
+.btn-sm {
+  min-height: 38px;
+  padding: 7px 12px;
+  font-size: 0.8125rem;
+}
+
+.btn-dark-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.btn-dark-copy:hover {
+  background: rgba(255, 255, 255, 0.20);
+}
+
+.btn-copied {
+  background: var(--netops-success-bg) !important;
+  border-color: var(--netops-success-border) !important;
+  color: var(--netops-success) !important;
+}
+
+.btn-dark-copy.btn-copied {
+  background: rgba(22, 163, 74, 0.24) !important;
+  border-color: rgba(74, 222, 128, 0.5) !important;
+  color: #DCFCE7 !important;
+}
+
+/* [CK12] Hero Telemetry Spec Strip & Inline Desktop SHA-256 */
+.hero-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--netops-navy-border);
+}
+
+.meta-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.meta-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94A3B8;
+}
+
+.meta-value {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #FFFFFF;
+}
+
+.desktop-hash-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(11, 19, 34, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.desktop-hash-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.desktop-hash-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #94A3B8;
+}
+
+.hash-code {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--netops-navy);
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.hero-primary .hash-code {
+  color: #E2E8F0;
+}
+
+.hash-code.is-placeholder {
+  color: var(--netops-warn);
+  font-style: italic;
+}
+
+.hero-primary .hash-code.is-placeholder {
+  color: #FDE68A;
+}
+
+/* [CK12] Tile B: QR Quick-Scan Station (#FFFFFF Surface) */
+.qr-station {
+  background: var(--netops-surface);
+  border: 1px solid var(--netops-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+  gap: var(--space-4);
+}
+
+.qr-station-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.qr-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--netops-primary);
+  background: var(--netops-primary-soft);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.qr-heading {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--netops-navy);
+}
+
+.qr-sub {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--netops-text-secondary);
+  max-width: 30ch;
+}
+
+/* [CK12] Khung ngắm quang học cho Mã QR (Cố định 216x216 để CLS = 0) */
+.qr-viewport {
+  position: relative;
+  width: 216px;
+  height: 216px;
+  padding: 14px;
+  background: var(--netops-surface-subtle);
+  border: 1px solid var(--netops-border);
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qr-viewport::before,
+.qr-viewport::after {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-color: var(--netops-primary);
+  border-style: solid;
+  pointer-events: none;
+}
+
+.qr-viewport::before {
+  top: 8px;
+  left: 8px;
+  border-width: 2.5px 0 0 2.5px;
+  border-top-left-radius: 5px;
+}
+
+.qr-viewport::after {
+  bottom: 8px;
+  right: 8px;
+  border-width: 0 2.5px 2.5px 0;
+  border-bottom-right-radius: 5px;
+}
+
+.qr-image {
+  width: 184px;
+  height: 184px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  display: block;
+  border-radius: 4px;
+}
+
+.qr-placeholder {
+  width: 100%;
+  height: 100%;
+  border: 1.5px dashed var(--netops-border-strong);
+  border-radius: var(--radius-sm);
+  background: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+  color: var(--netops-text-secondary);
+}
+
+.qr-placeholder-tag {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--netops-warn);
+  background: var(--netops-warn-bg);
+  border: 1px solid var(--netops-warn-border);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.qr-placeholder-text {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.qr-footer {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.qr-url-box {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  background: var(--netops-canvas);
+  border: 1px solid var(--netops-border);
+  border-radius: var(--radius-sm);
+  padding: 5px 6px 5px 12px;
+}
+
+.qr-url-text {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--netops-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* [CK12] Tile C: 3-Metric Trust Strip (Swiss Bento) */
+.trust-strip {
+  margin-top: var(--space-5);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.trust-tile {
+  background: var(--netops-surface);
+  border: 1px solid var(--netops-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  box-shadow: var(--shadow-xs);
+}
+
+.trust-icon-wrap {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: var(--netops-primary-soft);
+  color: var(--netops-primary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.trust-title {
+  margin: 0 0 3px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--netops-navy);
+}
+
+.trust-desc {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--netops-text-secondary);
+}
+
+/* ==========================================================================
+   [CK12] 4. AGENT PACKAGES GRID & TERMINAL QUICK-INSTALL (CK11 SYNC)
+   ========================================================================== */
+.cards-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.agent-card {
+  background: var(--netops-surface);
+  border: 1px solid var(--netops-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), border-color var(--dur-fast) ease;
+}
+
+.agent-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+  border-color: var(--netops-border-strong);
+}
+
+.agent-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.os-icon-box {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--netops-canvas);
+  border: 1px solid var(--netops-border);
+  color: var(--netops-navy);
+  display: grid;
+  place-items: center;
+}
+
+.agent-card-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--netops-navy);
+}
+
+.agent-card-file {
+  margin: 3px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--netops-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.agent-card-desc {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--netops-text-secondary);
+  flex-grow: 1;
+}
+
+.agent-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--netops-border);
+}
+
+.file-size-label {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--netops-text-muted);
+}
+
+/* [CK12] Terminal Quick-Install Box */
+.terminal-card {
+  margin-top: var(--space-5);
+  background: var(--netops-code-bg);
+  color: var(--netops-code-text);
+  border-radius: var(--radius-lg);
+  border: 1px solid #1E293B;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.terminal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: 10px var(--space-4);
+  background: var(--netops-code-bar);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.terminal-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #E2E8F0;
+}
+
+.terminal-tabs {
+  display: inline-flex;
+  gap: 4px;
+  background: rgba(0, 0, 0, 0.28);
+  padding: 3px;
+  border-radius: var(--radius-sm);
+}
+
+.terminal-tab {
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: #94A3B8;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.terminal-tab.is-active {
+  background: rgba(56, 189, 248, 0.18);
+  color: #FFFFFF;
+}
+
+.terminal-body {
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.terminal-cmd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: #E2E8F0;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.terminal-prompt {
+  color: var(--netops-sky);
+  user-select: none;
+  margin-right: 8px;
+}
+
+.terminal-foot {
+  padding: 10px var(--space-5);
+  background: rgba(255, 255, 255, 0.03);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.8rem;
+  color: var(--netops-code-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   [CK12] 5. SHA256SUMS INTEGRITY PANEL & INSTANT HASH VERIFIER
+   ========================================================================== */
+.panel {
+  background: var(--netops-surface);
+  border: 1px solid var(--netops-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.checksum-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.88rem;
+}
+
+.checksum-table thead th {
+  background: var(--netops-surface-subtle);
+  color: var(--netops-text-secondary);
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--netops-border);
+  white-space: nowrap;
+}
+
+.checksum-table tbody td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--netops-border);
+  vertical-align: middle;
+}
+
+.checksum-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.checksum-table tbody tr:hover {
+  background: #F8FBFF;
+}
+
+.file-cell {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--netops-navy);
+  white-space: nowrap;
+}
+
+.actions-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+/* [CK12] Interactive Instant SHA-256 Verifier Bar */
+.verifier-bar {
+  padding: var(--space-5);
+  border-top: 1px solid var(--netops-border);
+  background: var(--netops-surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.verifier-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.verifier-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--netops-navy);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.verifier-form {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.75fr) minmax(0, 1.8fr) auto;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.field-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--netops-text-secondary);
+}
+
+.field-control {
+  min-height: 44px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--netops-border-strong);
+  background: #FFFFFF;
+  color: var(--netops-navy);
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+}
+
+.field-control::placeholder {
+  color: #64748B;
+  font-family: var(--font-sans);
+}
+
+.verifier-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.verifier-result[hidden] {
+  display: none;
+}
+
+.verifier-result.is-match {
+  background: var(--netops-success-bg);
+  border-color: var(--netops-success-border);
+  color: var(--netops-success);
+}
+
+.verifier-result.is-mismatch {
+  background: var(--netops-danger-bg);
+  border-color: var(--netops-danger-border);
+  color: var(--netops-danger);
+}
+
+.verifier-result.is-pending {
+  background: var(--netops-warn-bg);
+  border-color: var(--netops-warn-border);
+  color: var(--netops-warn);
+}
+
+/* [CK12] Tabbed OS Verification Command Guide */
+.verify-box {
+  padding: var(--space-5);
+  border-top: 1px solid var(--netops-border);
+  background: #FFFFFF;
+}
+
+.verify-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.verify-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--netops-navy);
+}
+
+.tab-group {
+  display: inline-flex;
+  background: var(--netops-canvas);
+  border: 1px solid var(--netops-border);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+  gap: 4px;
+}
+
+.tab-btn {
+  min-height: 36px;
+  border: none;
+  background: transparent;
+  color: var(--netops-text-secondary);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 6px 13px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.tab-btn.is-active {
+  background: #FFFFFF;
+  color: var(--netops-navy);
+  box-shadow: var(--shadow-xs);
+}
+
+.code-block-wrap {
+  position: relative;
+}
+
+.code-block {
+  background: var(--netops-code-bg);
+  color: var(--netops-code-text);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  padding-right: 92px;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.65;
+  overflow-x: auto;
+  margin: 0;
+}
+
+.code-block-copy {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+
+.verify-note {
+  margin: 10px 0 0;
+  font-size: 0.84rem;
+  color: var(--netops-text-secondary);
+}
+
+/* ==========================================================================
+   [CK12] 6. 3-STEP INSTALLATION & CLEAN UNINSTALL GUIDE
+   ========================================================================== */
+.steps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.step-card {
+  background: var(--netops-surface);
+  border: 1px solid var(--netops-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--netops-navy);
+  color: #FFFFFF;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.step-tag {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--netops-text-muted);
+  text-transform: uppercase;
+}
+
+.step-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--netops-navy);
+}
+
+.step-body {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--netops-text-secondary);
+}
+
+.inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  background: var(--netops-canvas);
+  border: 1px solid var(--netops-border);
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: var(--netops-navy);
+}
+
+/* ==========================================================================
+   [CK12] 7. FOOTER & ACCESSIBLE TOAST
+   ========================================================================== */
+.site-footer {
+  border-top: 1px solid var(--netops-border);
+  background: var(--netops-surface);
+  padding: var(--space-6) 0;
+  color: var(--netops-text-muted);
+  font-size: 0.85rem;
+}
+
+.footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.footer-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  font-weight: 500;
+}
+
+.toast {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  background: var(--netops-navy);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 12px 18px;
+  border-radius: var(--radius-md);
+  font-size: 0.86rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-md);
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+  z-index: var(--z-toast);
+}
+
+.toast.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* [CK12] Subtle Entrance Choreography (Max 2 key groups, 40ms stagger) */
+@keyframes riseIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.reveal {
+  animation: riseIn var(--dur-enter) var(--ease-out) both;
+}
+
+.reveal-delay-1 {
+  animation-delay: 45ms;
+}
+
+.reveal-delay-2 {
+  animation-delay: 90ms;
+}
+
+/* ==========================================================================
+   [CK12] 8. RESPONSIVE BREAKPOINTS (1024px / 768px / 375px — NO HORIZONTAL SCROLL)
+   ========================================================================== */
+@media (max-width: 980px) {
+  .hero-bento {
+    grid-template-columns: 1fr;
+  }
+
+  .trust-strip,
+  .cards-grid,
+  .steps-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .verifier-form {
+    grid-template-columns: 1fr;
+  }
+
+  .header-nav {
+    display: none;
+  }
+
+  .mobile-menu-btn {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 680px) {
+  .container {
+    padding: 0 var(--space-4);
+  }
+
+  main {
+    padding: var(--space-5) 0 var(--space-10);
+  }
+
+  .hero-primary {
+    padding: var(--space-5);
+  }
+
+  .meta-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .desktop-hash-bar,
+  .terminal-body {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .header-actions .btn-header {
+    display: none;
+  }
+
+  /* [CK12] Biến bảng SHA256SUMS thành stacked card trên màn hình nhỏ (375px) — loại bỏ cuộn ngang */
+  .checksum-table thead {
+    display: none;
+  }
+
+  .checksum-table,
+  .checksum-table tbody,
+  .checksum-table tr,
+  .checksum-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .checksum-table tbody tr {
+    padding: var(--space-4);
+    border-bottom: 1px solid var(--netops-border);
+  }
+
+  .checksum-table tbody td {
+    padding: 6px 0;
+    border-bottom: none;
+  }
+
+  .checksum-table tbody td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--netops-text-muted);
+    margin-bottom: 2px;
+  }
+
+  .file-cell {
+    white-space: normal;
+  }
+
+  .actions-cell {
+    margin-top: 6px;
+    flex-wrap: wrap;
+  }
+}
+
+/* [CK12] Tôn trọng tuyệt đối prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .reveal,
+  .reveal-delay-1,
+  .reveal-delay-2 {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* === [CK12] END === */
