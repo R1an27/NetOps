@@ -118,6 +118,16 @@ services:
       keycloak:
         condition: service_started
 
+  download-web:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8088:80"
+    volumes:
+      - ./infra/download-web/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./docs/index.html:/usr/share/nginx/html/index.html:ro
+      - ./docs/assets:/usr/share/nginx/html/assets:ro
+
 volumes:
   postgres_data:
   rabbitmq_data:
