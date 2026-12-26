@@ -1,26 +1,125 @@
 :root {
-  color-scheme: dark;
-  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
-  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.25rem; --text-xl: 1.5625rem; --text-2xl: 1.953rem; --text-3xl: 2.441rem;
-  --text-display-s: clamp(2.25rem, 4vw + 0.5rem, 3.75rem); --text-display: clamp(2.75rem, 5vw + 1rem, 5.25rem);
-  --text-section: clamp(2rem, 2.5vw + 1rem, 3.5rem); --text-title: clamp(1.25rem, 0.75vw + 0.875rem, 1.625rem); --text-lead: clamp(1.125rem, 0.35vw + 1rem, 1.375rem);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
-  --color-error: oklch(72% 0.15 27); --color-success: oklch(76% 0.13 150);
-  --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
-  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
-  --color-paper: oklch(12.5% 0.012 150); --color-paper-2: oklch(16% 0.016 150); --color-paper-3: oklch(20.5% 0.022 150);
-  --color-ink: oklch(94% 0.03 140); --color-ink-2: oklch(82% 0.05 142); --color-muted: oklch(64% 0.06 145);
-  --color-rule: oklch(27% 0.028 148); --color-rule-2: oklch(38% 0.045 146);
-  --color-accent: oklch(87% 0.2 142); --color-accent-ink: oklch(14% 0.02 150); --color-focus: oklch(87% 0.2 142);
-  --color-accent-wash: oklch(23% 0.06 145);
-  --glyph-0: oklch(30% 0.06 146); --glyph-1: oklch(38% 0.08 145); --glyph-2: oklch(47% 0.11 144); --glyph-3: oklch(57% 0.14 143);
-  --glyph-4: oklch(67% 0.17 142); --glyph-5: oklch(77% 0.19 142); --glyph-6: oklch(86% 0.2 141); --glyph-7: oklch(94% 0.12 138);
-  --font-display: "JetBrains Mono", ui-monospace, monospace; --font-body: var(--font-display); --font-outlier: var(--font-display);
-  --radius-card: 0; --radius-pill: 0; --rule-hair: 1px; --shadow-card: none;
-  --tracking-display: -0.02em; --display-weight: 500; --stretch-display: 100%; --stretch-body: 100%;
-  --header-height: 64px;
-  --text-section: clamp(2.5rem, 2.2vw + 1rem, 3rem);
-  --text-hero: clamp(2.25rem, 3.5vw + 0.5rem, 3.75rem);
-  --color-scrim: oklch(12.5% 0.012 150 / 0.96);
+  /* Shared spacing scale */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  /* Type scale (1.25 ratio from 16px body) */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5625rem;
+  --text-2xl: 1.953rem;
+  --text-3xl: 2.441rem;
+  --text-display-s: clamp(2.15rem, 3.6vw + 0.6rem, 3.4rem);
+  --text-display: clamp(2.5rem, 4.2vw + 0.7rem, 4.1rem);
+  --text-section: clamp(2rem, 2.4vw + 0.9rem, 3.1rem);
+  --text-title: clamp(1.2rem, 0.6vw + 0.95rem, 1.5rem);
+  --text-lead: clamp(1.0625rem, 0.25vw + 0.98rem, 1.2rem);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  /* Layout & layers */
+  --container: 1440px;
+  --gutter: 64px;
+  --gap-columns: 32px;
+  --section-gap-s: 120px;
+  --section-gap: 136px;
+  --section-gap-l: 160px;
+  --nav-height: 72px;
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+
+  /* === DUSK (dark slate base, glass, twilight scrim) === */
+  --color-paper: oklch(17.5% 0.014 268);
+  --color-paper-2: oklch(21.5% 0.016 268);
+  --color-paper-3: oklch(26% 0.017 268);
+  --color-ink: oklch(95.5% 0.006 80);
+  --color-ink-2: oklch(86% 0.011 262);
+  --color-muted: oklch(72% 0.016 262);
+  --color-rule: oklch(31% 0.016 266);
+  --color-light: oklch(99% 0.005 85);
+  --color-shade: oklch(10% 0.022 268);
+  --color-fog: oklch(94.8% 0.014 82);
+  --color-day-ink: oklch(19.5% 0.024 268);
+  --color-day-muted: oklch(33% 0.022 266);
+  --color-day-rule: oklch(72% 0.02 264 / 0.42);
+  --color-apricot: oklch(83% 0.095 62);
+  --color-periwinkle: oklch(78% 0.095 274);
+  --color-glass: oklch(17.5% 0.017 268 / 0.56);
+  --color-glass-nav: oklch(16.5% 0.015 268 / 0.86);
+  --color-glass-row: oklch(99% 0.005 85 / 0.12);
+  --color-glass-inset: oklch(13% 0.018 268 / 0.62);
+  --glass-blur: 20px;
+  --glass-hi: inset 0 1px 0 oklch(99% 0.005 85 / 0.18), inset 0 0 0 1px oklch(99% 0.005 85 / 0.08);
+  --shadow-glass: 0 28px 64px -24px oklch(8% 0.02 268 / 0.68);
+
+  /* === GARDEN (warm oat reading band, forest ink, moss tint) === */
+  --color-oat: oklch(95.8% 0.024 90);
+  --color-oat-2: oklch(92.4% 0.030 90);
+  --color-oat-3: oklch(88.8% 0.034 90);
+  --color-oat-ink: oklch(22.5% 0.048 152);
+  --color-oat-ink-2: oklch(32% 0.044 150);
+  --color-oat-muted: oklch(43% 0.036 144);
+  --color-oat-rule: oklch(81.5% 0.026 112);
+  --color-oat-rule-2: oklch(61% 0.046 140);
+  --color-moss: oklch(42% 0.115 142);
+  --color-moss-tint: oklch(46% 0.135 142 / 0.10);
+  --color-clay-tint: oklch(54% 0.140 46 / 0.10);
+
+  /* === PASTE-UP (fluorescent yellow signal + copy sheet + hard ink offset) === */
+  --color-accent: oklch(91% 0.19 108);
+  --color-accent-hover: oklch(94% 0.195 108);
+  --color-accent-ink: oklch(17% 0.018 68);
+  --color-focus: oklch(91% 0.19 108);
+  --color-focus-oat: oklch(38% 0.125 142);
+  --color-sheet: oklch(98.5% 0.005 90);
+  --color-sheet-ink: oklch(17.5% 0.018 68);
+  --color-sheet-muted: oklch(35% 0.02 68);
+  --color-sheet-rule: oklch(82% 0.015 88);
+  --color-offset-ink: oklch(12% 0.018 268);
+  --shadow-offset: 4px 4px 0 var(--color-offset-ink);
+  --shadow-offset-hover: 3px 3px 0 var(--color-offset-ink);
+  --shadow-sheet: 0 14px 28px oklch(10% 0.02 268 / 0.36);
+
+  /* Semantic status */
+  --color-success: oklch(76% 0.13 150);
+  --color-success-oat: oklch(38% 0.125 146);
+  --color-warn-oat: oklch(44% 0.12 58);
+  --color-error-oat: oklch(46% 0.165 26);
+
+  /* Typography (100% Vietnamese diacritic support, 2 running weights: 400 & 600) */
+  --font-display: "Source Serif 4", Georgia, serif;
+  --font-body: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --font-outlier: "JetBrains Mono", ui-monospace, monospace;
+  --tracking-display: -0.02em;
+  --display-weight: 600;
+
+  /* Geometry */
+  --radius-card: 4px;
+  --radius-inner: 4px;
+  --radius-sheet: 0;
+  --radius-btn: 0;
+  --radius-pill: 999px;
+  --rule-hair: 1px;
 }

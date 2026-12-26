@@ -1,26 +1,26 @@
 <!DOCTYPE html>
 <!-- === [CK12] START === -->
-<!-- Trang tải NetOps v2 (Hallmark Terminal Redesign, VM static deploy) -->
+<!-- Trang tải NetOps v2 (Hallmark Custom Redesign: Dusk + Garden + Paste-up) -->
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Trang tải chính thức NetOps v2 (NT106 Nhóm 5): Bộ cài NetOps-Desktop-Setup.exe một chạm, gói Agent Windows/Linux, mã QR và bảng đối chiếu SHA256SUMS." />
-  <meta name="theme-color" content="#0b120d" />
+  <meta name="description" content="Trang tải chính thức NetOps v2 (NT106 Nhóm 5): Bộ cài NetOps-Desktop-Setup.exe một chạm, gói Agent Windows/Linux, mã QR ngoại tuyến và bảng đối chiếu SHA256SUMS." />
+  <meta name="theme-color" content="#101219" />
   <title>NetOps v2: Trung tâm tải bộ cài Desktop, Agent và SHA256SUMS</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600&family=JetBrains+Mono:wght@400&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="assets/download.css" />
 </head>
 <body>
   <a class="skip-link" href="#main-content">Chuyển tới nội dung chính</a>
 
-  <!-- [CK12] Sticky Terminal Masthead -->
+  <!-- [CK12] Sticky Dusk Frosted Masthead -->
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="#desktop-installer">
+      <a class="brand" href="#desktop-installer" aria-label="NetOps v2 Trang chủ tải bộ cài">
         <span class="brand-mark">NetOps v2</span>
         <span class="brand-subtitle">NT106 Nhóm 5</span>
       </a>
@@ -34,7 +34,6 @@
 
       <div class="header-actions">
         <span class="version-label num" id="header-version" title="Phiên bản phát hành hiện tại">v0.1.0-preview.1</span>
-
         <a class="header-ext-link" id="header-releases-link" href="https://github.com/R1an27/NetOps/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>
 
         <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Mở menu điều hướng" aria-expanded="false" aria-controls="mobile-nav-panel">
@@ -47,27 +46,31 @@
       </div>
     </div>
 
-    <!-- [CK12] Menu di động (ẩn mặc định) -->
     <div id="mobile-nav-panel" class="mobile-nav-panel" hidden>
       <nav class="mobile-nav-list" aria-label="Điều hướng di động">
         <a href="#desktop-installer">Desktop Setup (1 chạm)</a>
-        <a href="#agent-packages">Gói Agent (Windows &amp; Linux)</a>
+        <a href="#agent-packages">Gói Agent (Windows và Linux)</a>
         <a href="#sha256-table">Bảng kiểm tra SHA256SUMS</a>
-        <a href="#quick-guide">Hướng dẫn cài đặt &amp; Gỡ sạch</a>
+        <a href="#quick-guide">Hướng dẫn cài đặt và gỡ sạch</a>
         <a id="mobile-releases-link" href="https://github.com/R1an27/NetOps/releases/latest" target="_blank" rel="noopener">Mở GitHub Releases</a>
       </nav>
     </div>
   </header>
 
   <main id="main-content">
-    <!-- [CK12] KHU VỰC 1: TERMINAL WORKBENCH HERO (NETOPS DESKTOP + LIVE QR SVG) -->
+    <!-- [CK12] KHU VỰC 1: DUSK TWILIGHT HERO + PASTE-UP QR SHEET -->
     <section id="desktop-installer" class="hero-band" aria-labelledby="hero-title">
+      <div class="hero-backdrop" data-slot="hero" data-alt="Ảnh thung lũng sương mù lúc hoàng hôn cho nền Hero NetOps v2">
+        <img src="assets/photos/vallee-brouillard-1920.jpg" width="1920" height="1254" alt="Biển sương mù phủ kín thung lũng dưới dãy đồi tối lúc hoàng hôn" fetchpriority="high" />
+      </div>
+      <div class="hero-scrim" aria-hidden="true"></div>
+
       <div class="container workbench-grid">
         <div class="installer-pane">
           <h1 class="installer-title" id="hero-title">NetOps Desktop cài một chạm</h1>
 
           <p class="installer-lead">
-            Tệp tự chứa .NET 10 và ScottPlot, cài offline Windows x64.
+            Tệp tự chứa .NET&nbsp;10 và ScottPlot, cài offline Windows&nbsp;x64.
           </p>
 
           <div class="installer-actions">
@@ -78,7 +81,7 @@
                 <line x1="12" y1="15" x2="12" y2="3"></line>
               </svg>
               <span>Tải bộ cài Desktop</span>
-              <span class="cta-size num" id="hero-cta-size">~49.5 MB</span>
+              <span class="cta-size num" id="hero-cta-size">~49.5&nbsp;MB</span>
             </a>
 
             <a class="btn btn-secondary" id="hero-releases-link" href="https://github.com/R1an27/NetOps/releases/latest" target="_blank" rel="noopener">
@@ -97,7 +100,7 @@
             </div>
             <div class="meta-item">
               <dt class="meta-label">Dung lượng</dt>
-              <dd class="meta-value" id="meta-size">~49.5 MB</dd>
+              <dd class="meta-value" id="meta-size">~49.5&nbsp;MB</dd>
             </div>
             <div class="meta-item">
               <dt class="meta-label">Đóng gói</dt>
@@ -123,7 +126,7 @@
 
           <div class="qr-caption-block">
             <h2 class="qr-heading">Quét QR tải NetOps v2</h2>
-            <p class="qr-sub">Mở trên máy lab hoặc quét điện thoại, không cần GitHub.</p>
+            <p class="qr-sub">Mở trên máy lab hoặc điện thoại, không cần GitHub.</p>
             <div class="qr-url-row">
               <span class="qr-url-text" id="qr-target-url">https://download.r1antech.online/</span>
               <button type="button" class="inline-copy-btn" id="btn-copy-qr-url">Copy link</button>
@@ -133,47 +136,35 @@
       </div>
     </section>
 
+    <!-- [CK12] KHU VỰC 2: DUSK SLATE SO SÁNH -->
     <section id="tech-specs" class="section section-diff" aria-labelledby="specs-section-title">
-      <div class="container">
+      <div class="container specs-split">
         <div class="section-header">
-          <h2 class="section-title" id="specs-section-title">Đóng gói offline .NET 10 thay cài rời</h2>
-          <p class="section-desc">Khác biệt giữa bộ cài NetOps-Desktop-Setup.exe và cách cài thủ công trên máy sạch.</p>
+          <h2 class="section-title" id="specs-section-title">Đóng gói offline .NET&nbsp;10 thay cài rời</h2>
+          <p class="section-desc">Khác biệt giữa bộ cài NetOps-Desktop-Setup.exe và cách thiết lập thủ công trên máy sạch.</p>
         </div>
 
         <div class="diff-block" role="region" aria-label="So sánh cài thủ công và bộ cài offline NetOps">
-          <div class="diff-head">
-            <span class="diff-path">--- a/netops-v2/manual-setup</span>
-            <span class="diff-path">+++ b/netops-v2/offline-installer</span>
-          </div>
-
           <ol class="diff-list">
-            <li class="diff-row is-del">
-              <span class="diff-text">Cài rời .NET 10 Desktop Runtime và cần kết nối mạng khi thiết lập</span>
-            </li>
-            <li class="diff-row is-add">
-              <div class="diff-content">
-                <h3 class="diff-title">Độc lập 100% (Offline-Ready)</h3>
-                <p class="diff-desc">Tích hợp sẵn .NET 10 Windows và SkiaSharp/ScottPlot, cài được ngay cả khi ngắt mạng hoặc chuyển hotspot.</p>
+            <li class="diff-row">
+              <span class="diff-before">Cài rời .NET&nbsp;10 Runtime, bắt buộc có mạng</span>
+              <div class="diff-after">
+                <h3 class="diff-title">Độc lập 100% khi cài</h3>
+                <p class="diff-desc">Tích hợp sẵn .NET&nbsp;10 Windows và SkiaSharp/ScottPlot, cài được ngay cả khi ngắt mạng.</p>
               </div>
             </li>
-
-            <li class="diff-row is-del">
-              <span class="diff-text">Cần quyền Administrator khi cài trên máy phòng lab</span>
-            </li>
-            <li class="diff-row is-add">
-              <div class="diff-content">
+            <li class="diff-row">
+              <span class="diff-before">Yêu cầu quyền Administrator trên máy phòng&nbsp;lab</span>
+              <div class="diff-after">
                 <h3 class="diff-title">Không bắt quyền Administrator</h3>
-                <p class="diff-desc">Cấu hình <code class="inline-code">PrivilegesRequired=lowest</code> giúp cài mượt trên máy phòng lab lẫn máy cá nhân.</p>
+                <p class="diff-desc">Cấu hình <code class="inline-code">PrivilegesRequired=lowest</code> chạy mượt trên máy lab lẫn máy cá&nbsp;nhân.</p>
               </div>
             </li>
-
-            <li class="diff-row is-del">
-              <span class="diff-text">Không có tệp đối chiếu mã băm hoặc dễ lộ thông tin nhạy cảm</span>
-            </li>
-            <li class="diff-row is-add">
-              <div class="diff-content">
-                <h3 class="diff-title">Minh bạch &amp; Sạch Secret</h3>
-                <p class="diff-desc">Đối chiếu toàn vẹn qua <code class="inline-code">SHA256SUMS</code> chuẩn LF; tuyệt đối không nhúng mật khẩu hay token.</p>
+            <li class="diff-row">
+              <span class="diff-before">Thiếu mã băm đối chiếu, dễ lộ cấu hình mật</span>
+              <div class="diff-after">
+                <h3 class="diff-title">Minh bạch và sạch secret</h3>
+                <p class="diff-desc">Đối chiếu toàn vẹn qua <code class="inline-code">SHA256SUMS</code> chuẩn LF, không nhúng mật khẩu hay token.</p>
               </div>
             </li>
           </ol>
@@ -181,10 +172,11 @@
       </div>
     </section>
 
-    <section id="agent-packages" class="section section-agents" aria-labelledby="agent-section-title">
+    <!-- [CK12] KHU VỰC 3: GARDEN OAT PAPER — CÁC GÓI AGENT & CÀI NHANH -->
+    <section id="agent-packages" class="section section-oat" aria-labelledby="agent-section-title">
       <div class="container">
         <div class="section-header">
-          <h2 class="section-title" id="agent-section-title">Các gói NetOps Agent (Windows &amp; Linux)</h2>
+          <h2 class="section-title" id="agent-section-title">Các gói NetOps Agent (Windows và Linux)</h2>
           <p class="section-desc">Gói tự chứa runtime cho máy chủ hoặc máy trạm cần giám sát thời gian thực, gom log và nhận lệnh từ xa.</p>
         </div>
 
@@ -204,12 +196,12 @@
 
           <div class="terminal-body" data-agent-panel="linux">
             <pre class="terminal-cmd"><span class="terminal-prompt" aria-hidden="true">$</span><code id="cmd-linux-agent">curl -fsSL https://raw.githubusercontent.com/R1an27/NetOps/main/deploy/install-agent.sh | sudo bash</code></pre>
-            <button type="button" class="btn btn-secondary btn-copy" data-copy-target="cmd-linux-agent" data-copy-label="lệnh cài Linux Agent">Copy lệnh</button>
+            <button type="button" class="btn btn-offset-light btn-copy" data-copy-target="cmd-linux-agent" data-copy-label="lệnh cài Linux Agent">Copy lệnh</button>
           </div>
 
           <div class="terminal-body" data-agent-panel="windows" hidden>
             <pre class="terminal-cmd"><span class="terminal-prompt" aria-hidden="true">PS&gt;</span><code id="cmd-win-agent">.\install-agent-windows.ps1</code></pre>
-            <button type="button" class="btn btn-secondary btn-copy" data-copy-target="cmd-win-agent" data-copy-label="lệnh cài Windows Agent">Copy lệnh</button>
+            <button type="button" class="btn btn-offset-light btn-copy" data-copy-target="cmd-win-agent" data-copy-label="lệnh cài Windows Agent">Copy lệnh</button>
           </div>
 
           <p class="terminal-foot">
@@ -219,7 +211,8 @@
       </div>
     </section>
 
-    <section id="sha256-table" class="section section-sha" aria-labelledby="sha-section-title">
+    <!-- [CK12] KHU VỰC 4: GARDEN OAT PAPER — BẢNG SHA256SUMS & ĐỐI CHIẾU LIVE -->
+    <section id="sha256-table" class="section section-oat section-sha" aria-labelledby="sha-section-title">
       <div class="container">
         <div class="section-header section-header-split">
           <div>
@@ -229,7 +222,7 @@
 
           <div class="section-actions">
             <span class="status-tag" id="checksum-status-badge" role="status">Đang kiểm tra cấu hình…</span>
-            <a class="btn btn-secondary btn-sm" id="sha256sums-raw-link" href="https://github.com/R1an27/NetOps/releases/latest/download/SHA256SUMS" rel="noopener">Tải SHA256SUMS</a>
+            <a class="btn btn-oat btn-sm" id="sha256sums-raw-link" href="https://github.com/R1an27/NetOps/releases/latest/download/SHA256SUMS" rel="noopener">Tải SHA256SUMS</a>
           </div>
         </div>
 
@@ -277,7 +270,7 @@
               />
             </div>
 
-            <button type="button" class="btn btn-secondary verifier-clear" id="btn-clear-verify">Xóa</button>
+            <button type="button" class="btn btn-oat verifier-clear" id="btn-clear-verify">Xóa</button>
           </div>
 
           <div id="verifier-result" class="verifier-result" role="status" aria-live="polite" hidden></div>
@@ -285,8 +278,8 @@
 
         <div class="verify-cmds">
           <div class="verify-header">
-            <h3 class="sub-title">Câu lệnh đối chiếu toàn vẹn trên máy người dùng</h3>
-            <div class="terminal-tabs" role="tablist" aria-label="Chọn hệ điều hành đối chiếu SHA-256">
+            <h3 class="sub-title">Đối chiếu bằng Get-FileHash và sha256sum</h3>
+            <div class="terminal-tabs terminal-tabs-oat" role="tablist" aria-label="Chọn hệ điều hành đối chiếu SHA-256">
               <button type="button" class="terminal-tab is-active" role="tab" aria-selected="true" data-verify-tab="windows">PowerShell</button>
               <button type="button" class="terminal-tab" role="tab" aria-selected="false" data-verify-tab="linux">Linux</button>
             </div>
@@ -324,25 +317,26 @@ sha256sum --ignore-missing -c SHA256SUMS</code></pre>
       </div>
     </section>
 
+    <!-- [CK12] KHU VỰC 5: DUSK SLATE — HƯỚNG DẪN 3 BƯỚC -->
     <section id="quick-guide" class="section section-guide" aria-labelledby="guide-section-title">
       <div class="container">
         <div class="section-header">
-          <h2 class="section-title" id="guide-section-title">Cài đặt offline, SmartScreen &amp; gỡ sạch</h2>
+          <h2 class="section-title" id="guide-section-title">Cài đặt offline, SmartScreen và gỡ sạch</h2>
         </div>
 
         <ol class="step-run">
           <li class="step-item">
-            <h3 class="step-title">Tải bộ cài &amp; Đối chiếu SHA-256</h3>
+            <h3 class="step-title">Tải bộ cài và đối chiếu SHA-256</h3>
             <p class="step-body">Tải <code class="inline-code">NetOps-Desktop-Setup.exe</code> hoặc quét QR ở đầu trang, rồi kiểm tra <code class="inline-code">Get-FileHash</code> khớp <code class="inline-code">SHA256SUMS</code>.</p>
           </li>
 
           <li class="step-item">
-            <h3 class="step-title">Nhấp đúp cài đặt (Lưu ý SmartScreen)</h3>
-            <p class="step-body">Mở file <code class="inline-code">.exe</code> và bấm Next. Nếu Windows SmartScreen cảnh báo (chưa ký chứng chỉ EV), chọn <strong>More info &gt; Run anyway</strong>.</p>
+            <h3 class="step-title">Nhấp đúp cài đặt (lưu ý SmartScreen)</h3>
+            <p class="step-body">Mở tệp <code class="inline-code">.exe</code> và bấm Next. Nếu Windows SmartScreen cảnh báo (chưa ký chứng chỉ EV), chọn <strong>More info &gt; Run anyway</strong>.</p>
           </li>
 
           <li class="step-item">
-            <h3 class="step-title">Đăng nhập Cloud hoặc Gỡ sạch</h3>
+            <h3 class="step-title">Đăng nhập auth.r1antech.online hoặc gỡ sạch</h3>
             <p class="step-body">Mở <strong>NetOps Desktop</strong> và đăng nhập qua <code class="inline-code">auth.r1antech.online</code>. Khi cần gỡ, vào <strong>Settings &gt; Installed apps &gt; Uninstall</strong>.</p>
           </li>
         </ol>
@@ -353,8 +347,9 @@ sha256sum --ignore-missing -c SHA256SUMS</code></pre>
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="footer-meta">
-        <p class="footer-title"><strong>NetOps v2</strong>, NT106 Lập trình mạng căn bản, Nhóm 5</p>
+        <p class="footer-title"><span class="footer-wordmark">NetOps v2</span> NT106 Lập trình mạng căn bản, Nhóm 5</p>
         <p class="footer-endpoints">Cloud Endpoints: <code class="inline-code">api.r1antech.online</code>, <code class="inline-code">auth.r1antech.online</code> (không nhúng secret trong bộ cài).</p>
+        <p class="footer-credits" data-credits>Ảnh nền: <a href="https://commons.wikimedia.org/wiki/File:Vallee-brouillard.jpg" target="_blank" rel="noopener">Thomas Bresson</a> (CC BY 3.0, Wikimedia Commons)</p>
       </div>
       <div class="footer-links">
         <a id="footer-repo-link" href="https://github.com/R1an27/NetOps" target="_blank" rel="noopener">GitHub Repository</a>
@@ -366,6 +361,8 @@ sha256sum --ignore-missing -c SHA256SUMS</code></pre>
   <!-- [CK12] Live Region Toast -->
   <div id="copy-toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script>window.hallmarkSlots = (m) => { for (const [k, v] of Object.entries(m)) { const s = document.querySelector(`[data-slot="${k}"]`); if (!s) continue; const im = new Image(); im.src = typeof v === 'string' ? v : v.src; im.alt = (typeof v === 'object' && v.alt) || s.dataset.alt || ''; s.querySelectorAll(':scope > img').forEach((o) => o.remove()); s.prepend(im); } };
+  document.querySelectorAll('[data-slot] img').forEach((i) => { if (i.complete && !i.naturalWidth) i.remove(); else i.addEventListener('error', () => i.remove(), { once: true }); });</script>
   <script src="assets/release-config.js"></script>
   <script src="assets/qr-svg.js"></script>
   <script src="assets/download-app.js"></script>
